@@ -1,1 +1,10 @@
 @import "tailwindcss";
+
+:root{
+    --sidebar_primary: #12223E;
+    --sidebar_secondary: #203653;
+    --primary_blue: #2563EB;
+    --hover_blue: #1D4ED8;
+    --background: #F4F6FC;
+    --card_white: #FFFFFF;
+}

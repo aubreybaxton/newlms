@@ -5,7 +5,7 @@ import { NavLink } from 'react-router-dom'
 function Sidebar() {
   return (
     <>
-        <div className='h-lvh flex flex-col justify-between bg-blue-900 text-white'>
+        <div className='h-lvh flex flex-col justify-between bg-(--sidebar_primary) text-white'>
 
             <div className='flex flex-col gap-10 m-1'>
 
@@ -15,29 +15,29 @@ function Sidebar() {
                 </div>
     
                 <nav className='flex flex-col gap-5'>
-                    <div className='flex gap-2 px-4 py-2 hover:bg-blue-700 rounded-lg'>
+                    <div className='flex gap-2 px-4 py-2 hover:bg-(--sidebar_secondary) rounded-lg'>
                         <House />
-                        <NavLink to='/'>Dashboard</NavLink>
+                        <NavLink to='/admin/dashboard'>Dashboard</NavLink>
                     </div>
 
-                    <div className='flex gap-2 px-4 py-2 hover:bg-blue-700 rounded-lg'>
+                    <div className='flex gap-2 px-4 py-2 hover:bg-(--sidebar_secondary) rounded-lg'>
                         <CalendarCheck />
-                        <NavLink to='/attendance'>Attendance</NavLink>
+                        <NavLink to='/admin/dashboard/attendance'>Attendance</NavLink>
                     </div>
 
-                    <div className='flex gap-2 px-4 py-2 hover:bg-blue-700 rounded-lg'>
+                    <div className='flex gap-2 px-4 py-2 hover:bg-(--sidebar_secondary) rounded-lg'>
                         <BookOpen />
-                        <NavLink to='/courses'>Courses</NavLink>
+                        <NavLink to='/admin/dashboard/courses'>Courses</NavLink>
                     </div>
 
-                    <div className='flex gap-2 px-4 py-2 hover:bg-blue-700 rounded-lg'>
+                    <div className='flex gap-2 px-4 py-2 hover:bg-(--sidebar_secondary) rounded-lg'>
                         <Users />
-                        <NavLink to='/teachers'>Teachers</NavLink>
+                        <NavLink to='/admin/dashboard/students'>Students</NavLink>
                     </div>
                 </nav>
             </div>
 
-            <div className='flex px-4 py-2'>
+            <div className='flex px-4 py-2 bg-(--sidebar_secondary)'>
                 <ShieldUser />
                 <div>
                     <p>Admin Panel</p>

@@ -1,5 +1,6 @@
 import React from 'react'
 import { CalendarDays, Users, BookOpen, CircleCheckBig, X, ChartColumnIncreasing, ChevronDown, Circle, Zap, ArrowRight } from 'lucide-react'
+import QuickAccess from './QuickAccess';
 
 function Hero() {
     const currentDate = new Date().toLocaleDateString("en-GB", {
@@ -10,15 +11,15 @@ function Hero() {
     });
 
     return (
-        <div>
-            <div>
-                <div className='flex justify-between items-center border p-2'>
+        <div className='bg-(--background)'>
+            <div className='grid gap-5'>
+                <div className='flex justify-between items-center p-5'>
                     <div>
-                        <p className='text-2xl font-semibold'>Welcome back, Student!</p>
-                        <p className='text-sm font-light'>Here's what's happening in your LMS today.</p>
+                        <p className='text-3xl font-semibold'>Welcome back, Admin!</p>
+                        <p className='font-light'>Here's what's happening in your LMS today.</p>
                     </div>
 
-                    <div className='flex items-center gap-2 p-2 bg-blue-50 rounded-xl text-xs'>
+                    <div className='flex items-center gap-2 p-2 bg-(--card_white) rounded-xl text-xs'>
                         <CalendarDays size={15}/>
                         <span>{currentDate}</span>
                     </div>
@@ -26,17 +27,17 @@ function Hero() {
 
                 <div className='grid grid-cols-4 gap-5'>
 
-                    <div className='rounded-lg border flex gap-2 p-5 items-start'>
+                    <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
                         <div className='p-1.5 rounded-full bg-blue-100'>
                             <Users className='fill-blue-900'/>
                         </div>
                         <div>
                             <p className='font-bold text-lg'>250</p>
-                            <p className='text-xs font-extralight text-gray-600'>Total Teachers</p>
+                            <p className='text-xs font-extralight text-gray-600'>Total Students</p>
                         </div>
                     </div>
 
-                    <div className='rounded-lg border flex gap-2 p-5 items-start'>
+                    <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
                         <div className='p-1.5 rounded-full bg-purple-100'>
                             <BookOpen className='fill-purple-600'/>
                         </div>
@@ -46,40 +47,40 @@ function Hero() {
                         </div>
                     </div>
 
-                    <div className='rounded-lg border flex gap-2 p-5 items-start'>
+                    <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
                         <div className='p-1.5 rounded-full bg-green-100'>
                             <CircleCheckBig className='fill-green-900' color='#FFFFFF' />
                         </div>
                         <div>
                             <p className='font-bold text-lg'>215</p>
-                            <p className='text-xs font-extralight text-gray-600'>Total Attendance</p>
+                            <p className='text-xs font-extralight text-gray-600'>Present Today</p>
                         </div>
                     </div>
 
-                    <div className='rounded-lg border flex gap-2 p-5 items-start'>
+                    <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
                         <div className='p-1.5 rounded-full bg-red-200'>
                             <X color='#FF0000'/>
                         </div>
                         <div>
-                            <p className='font-bold text-lg'>250</p>
-                            <p className='text-xs font-extralight text-gray-600'>Total Teachers</p>
+                            <p className='font-bold text-lg'>35</p>
+                            <p className='text-xs font-extralight text-gray-600'>Absent Today</p>
                         </div>
                     </div>
 
-                    <div className='rounded-lg border text-center col-span-2'>
-                        <div className='flex justify-between items-center border m-1'>
+                    <div className='rounded-lg text-center col-span-2 bg-(--card_white) p-5'>
+                        <div className='flex justify-between items-center m-1'>
                             <div className='flex gap-1'>
                                 <ChartColumnIncreasing color='#00008B' size={28}/>
                                 <span className='font-semibold'>Attendance Overview</span>
                             </div>
 
-                            <div className='flex gap-1 border rounded-lg border-gray-400 p-1'>
+                            <div className='flex gap-1 rounded-lg border border-gray-200 p-1'>
                                 <span className='text-xs'>This Week</span>
                                 <ChevronDown size={18}/>
                             </div>
                         </div>
 
-                        <div className='flex border justify-between items-center p-10'>
+                        <div className='flex justify-between items-center p-10'>
                             <div>
                                 86% present
                             </div>
@@ -106,7 +107,7 @@ function Hero() {
                         </div>
                     </div>
 
-                    <div className='rounded-lg border text-center col-span-2 grid gap-2'>
+                    <div className='rounded-lg text-center col-span-2 grid gap-2 bg-(--card_white) p-5'>
                         <div className='flex justify-between items-center'>
                             <div className='flex items-center gap-1'>
                                 <Zap color='#00008B' fill='#00008B'/>
@@ -164,7 +165,11 @@ function Hero() {
                     </div>
                 </div>
 
+                <QuickAccess />
+                
             </div>
+
+            
         </div>
     )
 }

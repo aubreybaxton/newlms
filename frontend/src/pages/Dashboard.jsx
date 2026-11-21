@@ -1,8 +1,7 @@
 import React from 'react'
 import Navbar from '../components/Navbar'
-import Hero from '../components/Hero'
-import QuickAccess from '../components/QuickAccess'
 import Sidebar from '../components/Sidebar'
+import { Outlet } from 'react-router-dom'
 
 function Dashboard() {
   return (
@@ -10,10 +9,9 @@ function Dashboard() {
       <div className='w-1/5'>
         <Sidebar />
       </div>
-      <div className='w-4/5 h-h-lvh'>
+      <div className='w-4/5 h-lvh'>
         <Navbar />
-        <Hero />
-        <QuickAccess />
+        <Outlet />
       </div>
     </div>
   )
