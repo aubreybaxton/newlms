@@ -19,7 +19,10 @@ const studentSchema = new mongoose.Schema({
         required: true,
         minlength: 8
     },
-    cours: String,
+    cours: {
+        type: [String],
+        default: []
+    },
     batch: String
     
 });

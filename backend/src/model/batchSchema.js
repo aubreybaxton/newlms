@@ -16,7 +16,6 @@ const batchSchema = new mongoose.Schema({
 
     scheduledAt: {
         type: Date,
-        unique: true,
         default: Date.now
 
     },

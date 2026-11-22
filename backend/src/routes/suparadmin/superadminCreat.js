@@ -1,51 +1,25 @@
 import express from "express";
-import superadmin from "../../model/superadminSchema.js";
-import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
-import { log } from "console";
+import { seedDefaultSuperadmin } from "../../seedDefaultSuperadmin.js";
 
 const router = express.Router();
 
-
-
 router.post("/create", async (req, res) => {
     try {
-
-      
-
-        const existingAdmin = await superadmin.findOne({
-            id: "super@1234",
-        });
-
-        if (existingAdmin) {
-            res.send("Super Admin already exists");
-            console.log("user allready exist")
+        const result = await seedDefaultSuperadmin();
+        if (result === "not-configured") {
+            return res.status(503).json({
+                message: "Set SUPERADMIN_ID and SUPERADMIN_PASSWORD in the backend environment first."
+            });
         }
 
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash("Super@amin", salt);
+        if (result === "already-exists") {
+            return res.status(200).json({ message: "The default superadmin is already configured." });
+        }
 
-        const e = await superadmin.create({
-
-            id: "super@1234",
-            password: hashedPassword,
-        });
-
-        const token = jwt.sign(
-            { id: e.id },
-            process.env.JWT_SECRET
-        );
-
-        res.cookie("token", token, {
-            httpOnly: true,
-            sameSite: "lax"
-        });
-
-        res.send("Super details saved");
-
+        return res.status(201).json({ message: "The default superadmin was created." });
     } catch (error) {
-        console.log(error);
-        res.status(500).send("Cannot save the data");
+        console.error("Could not create default superadmin:", error);
+        return res.status(500).json({ message: error.message });
     }
 });
 

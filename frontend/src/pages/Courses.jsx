@@ -1,110 +1,69 @@
-import React from 'react'
+import { useMemo, useState } from 'react'
+import { BookOpenCheck, Clock3, Search, Sparkles } from 'lucide-react'
 import courses from '../utility/course'
-import { BookOpen, Users, Play, Pause } from 'lucide-react'
 
+const filters = ['All courses', 'Active', 'Upcoming']
 
 function Courses() {
-    return (
-        <div className='p-5 bg-(--background) grid gap-5'>
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('All courses')
 
-            <div className='flex justify-between'>
-                <div>
-                    <h2 className='text-3xl font-semibold'>Courses</h2>
-                    <p className='font-light text-gray-400'>Manage and organize all available courses.</p>
-                </div>
+  const visibleCourses = useMemo(() => courses.filter((course) => {
+    const matchesStatus = filter === 'All courses' || course.status.toLowerCase() === filter.toLowerCase()
+    const term = search.trim().toLowerCase()
+    const matchesSearch = !term || [course.courseName, ...course.technologies]
+      .some((value) => value.toLowerCase().includes(term))
+    return matchesStatus && matchesSearch
+  }), [filter, search])
 
-                <div className='flex gap-2'>
-                    <div>
-                        <input type="search" name="" id="" placeholder='Search courses...' className='outline-gray-400 outline rounded-2xl px-2 py-1' />
-                    </div>
-                    <div>
-                        <button type="submit" className='border rounded-2xl px-2 py-1 text-white bg-(--primary_blue)'>+ Add Course</button>
-                    </div>
-                </div>
-            </div>
+  const activeCount = courses.filter((course) => course.status === 'active').length
+  const upcomingCount = courses.length - activeCount
 
-            <div className='grid grid-cols-4 gap-5'>
+  return (
+    <div className="page-stack">
+      <div className="page-heading page-heading-row">
+        <div><p className="eyebrow">LEARNING LIBRARY</p><h1>Courses</h1><p>Browse the programs available in your learning community.</p></div>
+        <div className="readonly-note"><Sparkles size={16} /><span>Course catalog</span></div>
+      </div>
 
-                <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
-                    <div className='p-1.5 rounded-full bg-blue-100'>
-                        <BookOpen className='fill-blue-900' />
-                    </div>
-                    <div>
-                        <p className='font-bold text-lg'>6</p>
-                        <p className='text-xs font-extralight text-gray-600'>Total Courses</p>
-                    </div>
-                </div>
+      <section className="stats-grid course-stats">
+        <article className="stat-card"><span className="stat-icon stat-icon-blue"><BookOpenCheck size={20} /></span><div><p className="stat-label">Total courses</p><p className="stat-value">{courses.length}</p></div></article>
+        <article className="stat-card"><span className="stat-icon stat-icon-green"><BookOpenCheck size={20} /></span><div><p className="stat-label">Available now</p><p className="stat-value">{activeCount}</p></div></article>
+        <article className="stat-card"><span className="stat-icon stat-icon-violet"><Clock3 size={20} /></span><div><p className="stat-label">Coming soon</p><p className="stat-value">{upcomingCount}</p></div></article>
+      </section>
 
-                <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
-                    <div className='p-1.5 rounded-full bg-green-100'>
-                        <Users className='fill-green-900' color='' />
-                    </div>
-                    <div>
-                        <p className='font-bold text-lg'>342</p>
-                        <p className='text-xs font-extralight text-gray-600'>Total Enrollments</p>
-                    </div>
-                </div>
-
-                <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
-                    <div className='p-1.5 rounded-full bg-purple-400'>
-                        <Play color='#800080' />
-                    </div>
-                    <div>
-                        <p className='font-bold text-lg'>5</p>
-                        <p className='text-xs font-extralight text-gray-600'>Active Courses</p>
-                    </div>
-                </div>
-
-                <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
-                    <div className='p-1.5 rounded-full bg-red-200'>
-                        <Pause color='#FF0000' />
-                    </div>
-                    <div>
-                        <p className='font-bold text-lg'>1</p>
-                        <p className='text-xs font-extralight text-gray-600'>Upcoming Courses</p>
-                    </div>
-                </div>
-
-            </div>
-
-            <div className='flex justify-between items-center text-md'>
-                <ul className='flex gap-2 font-semibold'>
-                    <li>All Courses</li>
-                    <li>Active</li>
-                    <li>Upcoming</li>
-                    <li>Archieved</li>
-                </ul>
-
-                <div>
-                    <label htmlFor="">Sort by: </label>
-                    <select className='outline-gray-400 outline rounded-2xl'>
-                        <option value="Newest First">Newest First</option>
-                        <option value="Oldest First">Oldest First</option>
-                    </select>
-                </div>
-            </div>
-
-            <div className='grid grid-cols-3 gap-5'>
-                {
-                    courses.map((item, index) =>
-                        <div key={index} className='flex gap-2 bg-(--card_white) rounded-xl p-2'>
-                            <div className=''>
-                                <img src={item.image} alt="" className='object-cover rounded-2xl w-30 h-30'/>
-                            </div>
-
-                            <div className=''>
-                                <p>{item.courseName}</p>
-                                <p>{item.technologies[0]}</p>
-                                <p>{item.status}</p>
-                                <p>{item.duration}</p>
-                            </div>
-                        </div>
-                    )
-                }
-            </div>
-
+      <section className="content-card course-library">
+        <div className="section-heading course-toolbar">
+          <div className="filter-tabs" role="group" aria-label="Filter courses">
+            {filters.map((item) => <button key={item} type="button" className={`filter-tab ${filter === item ? 'filter-tab-active' : ''}`} onClick={() => setFilter(item)}>{item}</button>)}
+          </div>
+          <label className="search-field"><Search size={17} /><input aria-label="Search courses" placeholder="Search courses…" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         </div>
-    )
+
+        {visibleCourses.length === 0 ? <div className="empty-state">No courses match your search.</div> : (
+          <div className="course-grid">
+            {visibleCourses.map((course, index) => (
+              <article className="course-card" key={course.id}>
+                <div className={`course-art course-art-${index % 5}`}>
+                  <span className="course-art-icon"><BookOpenCheck size={23} /></span>
+                  <span className={`status-pill ${course.status === 'active' ? 'status-present' : 'status-neutral'}`}>{course.status}</span>
+                </div>
+                <div className="course-card-body">
+                  <h3>{course.courseName}</h3>
+                  <p className="course-duration"><Clock3 size={15} />{course.duration}</p>
+                  <div className="tag-list">
+                    {course.technologies.slice(0, 4).map((technology) => <span className="technology-tag" key={technology}>{technology}</span>)}
+                    {course.technologies.length > 4 && <span className="technology-tag">+{course.technologies.length - 4}</span>}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <p className="catalog-note">This catalog is a read-only showcase. Course management is not connected to a backend course service yet.</p>
+    </div>
+  )
 }
 
 export default Courses

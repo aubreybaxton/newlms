@@ -1,111 +1,118 @@
-import React from 'react'
-import { CalendarDays, Users, CircleCheckBig, X, Download, Eye } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { CalendarDays, CircleCheck, Download, Search, UsersRound, XCircle } from 'lucide-react'
+import { apiRequest } from '../utility/api'
+import { downloadCsv } from '../utility/csv'
+import { getStudentCourses } from '../utility/studentCourses'
 
-import StudentData from '../utility/student'
+function isToday(value, today) {
+  const date = new Date(value)
+  return date.getFullYear() === today.getFullYear()
+    && date.getMonth() === today.getMonth()
+    && date.getDate() === today.getDate()
+}
 
 function Attendance() {
-  const currentDate = new Date().toLocaleDateString("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric"
-  });
+  const [students, setStudents] = useState([])
+  const [records, setRecords] = useState([])
+  const [search, setSearch] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [today] = useState(() => new Date())
+  const currentDate = today.toLocaleDateString(undefined, {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+  })
 
+  useEffect(() => {
+    Promise.all([apiRequest('/admin/students'), apiRequest('/admin/attendance')])
+      .then(([studentResult, attendanceResult]) => {
+        setStudents(studentResult.students)
+        setRecords(attendanceResult.attendance)
+      })
+      .catch((requestError) => setError(requestError.message))
+      .finally(() => setIsLoading(false))
+  }, [])
+
+  const latestToday = useMemo(() => {
+    const latest = new Map()
+    records.filter((record) => isToday(record.markedAt, today)).forEach((record) => {
+      if (!latest.has(record.student)) latest.set(record.student, record)
+    })
+    return latest
+  }, [records, today])
+
+  const presentCount = [...latestToday.values()].filter((item) => item.status === 'Present').length
+  const absentCount = [...latestToday.values()].filter((item) => item.status === 'Absent').length
+  const term = search.trim().toLowerCase()
+  const visibleStudents = students.filter((student) =>
+    [student.name, student.email, ...getStudentCourses(student.cours), student.batch]
+      .some((value) => value?.toLowerCase().includes(term)),
+  )
+
+  function exportAttendance() {
+    downloadCsv('newlms-attendance.csv', [
+      ['Name', 'Email', 'Courses', 'Batch', 'Status', 'Marked at'],
+      ...visibleStudents.map((student) => {
+        const record = latestToday.get(student.name)
+        return [
+          student.name,
+          student.email,
+          getStudentCourses(student.cours).join('; '),
+          student.batch,
+          record?.status ?? 'Not marked',
+          record ? new Date(record.markedAt).toLocaleString() : '',
+        ]
+      }),
+    ])
+  }
 
   return (
-    <div className='border p-5 bg-(--background) grid gap-5'>
-
-      <div className='flex justify-between gap-2'>
-        <div>
-          <h2 className='text-3xl font-semibold'>Attendance</h2>
-          <p className='font-light text-gray-500'>View and manage attendance of all students.</p>
-        </div>
-
-
-        <div className='flex items-center gap-2 p-2 bg-(--card_white) rounded-xl text-xs'>
-          <CalendarDays size={15} />
-          <span>{currentDate}</span>
-        </div>
+    <div className="page-stack">
+      <div className="page-heading page-heading-row">
+        <div><p className="eyebrow">TRACKING</p><h1>Attendance</h1><p>Review the latest attendance activity by student.</p></div>
+        <div className="date-chip"><CalendarDays size={17} /><span>{currentDate}</span></div>
       </div>
 
-      <div className='grid grid-cols-3 gap-5'>
+      {error && <p className="form-error" role="alert">{error}</p>}
 
-        <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
-          <div className='p-1.5 rounded-full bg-blue-100'>
-            <Users className='fill-blue-900' />
-          </div>
-          <div>
-            <p className='font-bold text-lg'>60</p>
-            <p className='text-xs font-extralight text-gray-600'>Total Students</p>
-          </div>
-        </div>
+      <section className="stats-grid attendance-stats">
+        <article className="stat-card"><span className="stat-icon stat-icon-blue"><UsersRound size={20} /></span><div><p className="stat-label">Total students</p><p className="stat-value">{isLoading ? '—' : students.length}</p></div></article>
+        <article className="stat-card"><span className="stat-icon stat-icon-green"><CircleCheck size={20} /></span><div><p className="stat-label">Present today</p><p className="stat-value">{presentCount}</p></div></article>
+        <article className="stat-card"><span className="stat-icon stat-icon-amber"><XCircle size={20} /></span><div><p className="stat-label">Absent today</p><p className="stat-value">{absentCount}</p></div></article>
+      </section>
 
-        <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
-          <div className='p-1.5 rounded-full bg-green-100'>
-            <CircleCheckBig className='fill-green-900' color='#FFFFFF' />
-          </div>
-          <div>
-            <p className='font-bold text-lg'>52</p>
-            <p className='text-xs font-extralight text-gray-600'>Present Today</p>
+      <section className="content-card">
+        <div className="section-heading student-list-heading">
+          <div><span className="section-icon"><CalendarDays size={18} /></span><div><h2>Student attendance</h2><p className="subtle-text">{latestToday.size} students marked today</p></div></div>
+          <div className="table-actions">
+            <label className="search-field"><Search size={17} /><input aria-label="Search attendance" placeholder="Search students…" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+            <button className="secondary-button" type="button" onClick={exportAttendance} disabled={!students.length}><Download size={17} /><span>Export</span></button>
           </div>
         </div>
 
-        <div className='rounded-lg flex gap-2 p-5 items-start bg-(--card_white)'>
-          <div className='p-1.5 rounded-full bg-red-200'>
-            <X color='#FF0000' />
-          </div>
-          <div>
-            <p className='font-bold text-lg'>8</p>
-            <p className='text-xs font-extralight text-gray-600'>Absent Today</p>
-          </div>
-        </div>
-
-      </div>
-
-      <div>
-
-        <div className='flex justify-between text-(--sidebar_primary) p-2'>
-          <div className='flex gap-2'>
-            <Users fill='--sidebar_primary'/>
-            <h2 className='font-semibold'>Students Attendance</h2>
-          </div>
-
-          <div className='flex gap-2 items-center text-(--sidebar_primary) border px-2 py-0.5 rounded-2xl border-gray-400'>
-            <Download size={20}/>
-            <p className='text-sm'>Export CSV</p>
-          </div>
-        </div>
-
-        <table className='table-fixed'>
-          <tr className='border border-gray-200 bg-(--background)'>
-            <th className='w-1/6 p-1'>#</th>
-            <th className='w-1/6'>Roll No.</th>
-            <th className='w-1/6'>Name</th>
-            <th className='w-1/6'>Course</th>
-            <th className='w-1/6'>Class</th>
-            <th className='w-1/6'>Attendance(Today)</th>
-            <th className='w-1/6'>Status</th>
-            <th className='w-1/6'>Action</th>
-          </tr>
-
-          {
-            StudentData.map((item, index)=>
-              <tr className='border border-gray-200 bg-(--card_white)'>
-                <td className='w-1/6 text-center p-1'>{index}</td>
-                <td className='w-1/6 text-center'>{item.id}</td>
-                <td className='w-1/6 text-center'>{item.name}</td>
-                <td className='w-1/6 text-center'>{item.course}</td>
-                <td className='w-1/6 text-center'>{item.batch}</td>
-                <td className='w-1/6 text-center'>{item.status}</td>
-                <td className='w-1/6 text-center'><Eye /></td>
-              </tr>
-            )
-          }
-
-        </table>
-
-      </div>
-
+        {isLoading ? <div className="empty-state" role="status">Loading attendance…</div> : (
+          visibleStudents.length === 0 ? <div className="empty-state">No students match your search.</div> : (
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead><tr><th>Student</th><th>Courses</th><th>Batch</th><th>Today</th><th>Last marked</th></tr></thead>
+                <tbody>
+                  {visibleStudents.map((student) => {
+                    const record = latestToday.get(student.name)
+                    return (
+                      <tr key={student._id}>
+                        <td><div className="student-cell"><span className="table-avatar">{student.name?.slice(0, 1)?.toUpperCase()}</span><div><strong>{student.name}</strong><span>{student.email}</span></div></div></td>
+                        <td>{getStudentCourses(student.cours).join(', ') || '—'}</td>
+                        <td>{student.batch || '—'}</td>
+                        <td>{record ? <span className={`status-pill ${record.status === 'Present' ? 'status-present' : 'status-absent'}`}>{record.status}</span> : <span className="status-pill status-neutral">Not marked</span>}</td>
+                        <td>{record ? new Date(record.markedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
+      </section>
     </div>
   )
 }

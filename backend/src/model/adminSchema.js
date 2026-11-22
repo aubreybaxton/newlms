@@ -5,7 +5,6 @@ const adminSchema = new mongoose.Schema({
 
     name: String,
     contact: Number,
-
     email: {
         type: String,
         required: true,

@@ -1,32 +1,35 @@
-import React from 'react'
-import { Menu, Bell, ChevronDown } from 'lucide-react'
+import { LogOut } from 'lucide-react'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { apiRequest } from '../utility/api'
 
-function Navbar() {
+function Navbar({ user }) {
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
+
+  async function handleSignOut() {
+    try {
+      await apiRequest('/auth/logout', { method: 'POST' })
+      navigate('/', { replace: true })
+    } catch (requestError) {
+      setError(requestError.message)
+    }
+  }
+
   return (
-    <div className='w-full'>
-        <div className='flex justify-between items-center px-5 py-2 border'>
-
-            <div className=''>
-                <Menu />
-            </div>
-
-            <div className='flex justify-between items-center gap-5'>
-                <div className='relative'>
-                    <div>
-                        <Bell />
-                    </div>
-                    <div className='bg-red-500 text-white text-center rounded-full h-5 w-5 p-0.5 text-xs absolute bottom-3 left-3'>4</div>
-                </div>
-
-                <div className='flex justify-between gap-2 items-center'>
-                    <div className='p-1 rounded-full h-8 w-8 text-center bg-black text-white'>A</div>
-                    <span></span>
-                    <ChevronDown />
-                </div>
-            </div>
-
+    <header className="topbar">
+      <div><p className="topbar-title">Admin workspace</p><p className="topbar-caption">Your learning community at a glance</p></div>
+      <div className="topbar-actions">
+        <div className="user-chip">
+          <span className="avatar">{user?.name?.slice(0, 1)?.toUpperCase() ?? 'A'}</span>
+          <span className="user-name">{user?.name ?? 'Account'}</span>
         </div>
-    </div>
+        <button className="quiet-button" onClick={handleSignOut} type="button" aria-label="Sign out">
+          <LogOut size={17} /><span>Sign out</span>
+        </button>
+      </div>
+      {error && <span className="topbar-error" role="status">{error}</span>}
+    </header>
   )
 }
 

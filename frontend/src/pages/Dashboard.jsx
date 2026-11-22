@@ -1,17 +1,16 @@
-import React from 'react'
+import { Outlet } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Sidebar from '../components/Sidebar'
-import { Outlet } from 'react-router-dom'
 
-function Dashboard() {
+function Dashboard({ user }) {
   return (
-    <div className='flex'>
-      <div className='w-1/5'>
-        <Sidebar />
-      </div>
-      <div className='w-4/5 h-lvh'>
-        <Navbar />
-        <Outlet />
+    <div className="app-shell">
+      <Sidebar user={user} />
+      <div className="workspace">
+        <Navbar user={user} />
+        <main className="workspace-content">
+          <Outlet />
+        </main>
       </div>
     </div>
   )
