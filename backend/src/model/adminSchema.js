@@ -18,7 +18,14 @@ const adminSchema = new mongoose.Schema({
         required: true,
         minlength: 8
     },
-     course : "String"
+     course : "String",
+
+     role: {
+    type: String,
+    enum: ["admin"],
+    default: "admin"
+}
+
 
 });
 

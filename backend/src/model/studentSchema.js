@@ -5,7 +5,7 @@ const studentSchema = new mongoose.Schema({
 
     name: String,
     contact: Number,
-    gender: String,
+
     email: {
         type: String,
         required: true,
@@ -20,8 +20,14 @@ const studentSchema = new mongoose.Schema({
         minlength: 8
     },
     cours: String,
-    batch: String
+    batch: String,
     
+
+    role: {
+    type: String,
+    enum: ["student"],
+    default: "student"
+}
 });
 
 const student = mongoose.model("student", studentSchema);

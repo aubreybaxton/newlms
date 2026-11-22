@@ -11,8 +11,12 @@ const superadminSchema = new mongoose.Schema({
     password: {
         type: String,
         required: true
-    }
-
+    },
+role: {
+    type: String,
+    enum: ["superadmin"],
+    default: "superadmin"
+}
 });
 
 const superadmin = mongoose.model("superadmin", superadminSchema);

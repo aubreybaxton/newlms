@@ -8,20 +8,14 @@ import session from "express-session";
 
 
 //route connection
-import studentDashboard from "./routes/students/studentDashboard.js";
-import studentRegister from "./routes/students/studentRegister.js";
-import studentLogin from "./routes/students/studentLogin.js";
-import studentDelete from "./routes/students/studentDelete.js";
-import studentUpdate from "./routes/students/studentUpdate.js";
-import studentRead from "./routes/students/studentRead.js";
+import student from "./routes/students/student.js";
 
 import adminRegister from "./routes/admin/adminRegister.js";
 import adminLogin from "./routes/admin/adminLogin.js";
 import adminUpdate from "./routes/admin/adminUpate.js"
 import adminDashbord from "./routes/admin/adminDashbord.js"
 
-import superadminLogin from "./routes/suparadmin/superadminLogin.js";
-import superadminCreat from "./routes/suparadmin/superadminCreat.js"
+import superadmin from "./routes/suparadmin/superadmin.js";
 
 import qrgenrater from "./routes/qrGenrater/qrGenrater.js"
 
@@ -57,16 +51,12 @@ mongoose.connect(process.env.Dbcont)
     .catch(error => console.log(error));
 
 // Routes APIS
-app.use("/student", studentRegister);
-app.use("/student", studentLogin);
-app.use("/update", studentUpdate);
-app.use("/delete", studentDelete);
-app.use("/read", studentRead);
+
+app.use ("/student", student);
+app.use ("/superadmin", superadmin)
 app.use("/admin", adminLogin);
 app.use("/admin", adminRegister);
-app.use("/superadmin", superadminLogin)
-app.use("/superadmin", superadminCreat)
-app.use("/student", studentDashboard)
+
 app.use("/admin", adminDashbord)
 app.use("/admin", adminUpdate)
 app.use("/qr", qrgenrater)
