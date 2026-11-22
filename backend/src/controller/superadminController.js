@@ -1,5 +1,5 @@
 import express from "express";
-import superadmin from "../../model/superadminSchema.js";
+import superadmin from "../model/superadminSchema.js";
 import bcrypt from "bcrypt";
 
 

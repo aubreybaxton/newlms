@@ -9,17 +9,10 @@ import session from "express-session";
 
 //route connection
 import student from "./routes/students/student.js";
-
-import adminRegister from "./routes/admin/adminRegister.js";
-import adminLogin from "./routes/admin/adminLogin.js";
-import adminUpdate from "./routes/admin/adminUpate.js"
-import adminDashbord from "./routes/admin/adminDashbord.js"
-
 import superadmin from "./routes/suparadmin/superadmin.js";
-
 import qrgenrater from "./routes/qrGenrater/qrGenrater.js"
-
 import attendance from "./routes/attendance/attendace.js";
+import admin from "./routes/admin/adminRegister.js";
 const PORT = 3000;
 
 
@@ -52,13 +45,9 @@ mongoose.connect(process.env.Dbcont)
 
 // Routes APIS
 
-app.use ("/student", student);
-app.use ("/superadmin", superadmin)
-app.use("/admin", adminLogin);
-app.use("/admin", adminRegister);
-
-app.use("/admin", adminDashbord)
-app.use("/admin", adminUpdate)
+app.use("/student", student);
+app.use("/superadmin", superadmin)
+app.use("/admin", admin);
 app.use("/qr", qrgenrater)
 app.use("/attendace", attendance)
 
