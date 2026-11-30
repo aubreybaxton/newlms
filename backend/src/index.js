@@ -2,36 +2,17 @@ import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
 import mongoose from "mongoose";
-import batch from "./model/batchSchema.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import cookieParser from "cookie-parser";
 import session from "express-session";
 
-
-//route connection
-import studentDashboard from "./routes/students/studentDashboard.js";
-import studentRegister from "./routes/students/studentRegister.js";
-import studentLogin from "./routes/students/studentLogin.js";
-import studentDelete from "./routes/students/studentDelete.js";
-import studentUpdate from "./routes/students/studentUpdate.js";
-import studentRead from "./routes/students/studentRead.js";
-
-import adminRegister from "./routes/admin/adminRegister.js";
-import adminLogin from "./routes/admin/adminLogin.js";
-import adminUpdate from "./routes/admin/adminUpate.js"
-import adminDashbord from "./routes/admin/adminDashbord.js"
-
-import superadminLogin from "./routes/suparadmin/superadminLogin.js";
-import superadminCreat from "./routes/suparadmin/superadminCreat.js"
-
-import qrgenrater from "./routes/qrGenrater/qrGenrater.js"
-
-import attendance from "./routes/attendance/attendace.js";
+import batch from "./model/batchSchema.js";
 import authApi from "./routes/api/auth.js";
 import adminApi from "./routes/api/admin.js";
 import studentApi from "./routes/api/student.js";
 import superadminBatchesApi from "./routes/api/superadminBatches.js";
+import teacherApi from "./routes/api/teacher.js";
 import { seedDefaultSuperadmin } from "./seedDefaultSuperadmin.js";
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.env") });
@@ -68,12 +49,14 @@ app.use(session({
     }
 }));
 
+// API Routes
 app.use("/api/auth", authApi);
 app.use("/api/admin", adminApi);
 app.use("/api/student", studentApi);
+app.use("/api/teacher", teacherApi);
 app.use("/api/superadmin/batches", superadminBatchesApi);
 
-// student MongoDB connection
+// MongoDB connection
 mongoose.connect(process.env.Dbcont)
     .then(async () => {
         console.log("MongoDB Connected");
@@ -104,22 +87,6 @@ mongoose.connect(process.env.Dbcont)
         }
     })
     .catch(error => console.log(error));
-
-// Routes APIS
-app.use("/student", studentRegister);
-app.use("/student", studentLogin);
-app.use("/update", studentUpdate);
-app.use("/delete", studentDelete);
-app.use("/read", studentRead);
-app.use("/admin", adminLogin);
-app.use("/admin", adminRegister);
-app.use("/superadmin", superadminLogin)
-app.use("/superadmin", superadminCreat)
-app.use("/student", studentDashboard)
-app.use("/admin", adminDashbord)
-app.use("/admin", adminUpdate)
-app.use("/qr", qrgenrater)
-app.use("/attendace", attendance)
 
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);

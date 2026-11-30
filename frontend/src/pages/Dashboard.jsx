@@ -4,12 +4,12 @@ import Sidebar from '../components/Sidebar'
 
 function Dashboard({ user }) {
   return (
-    <div className="app-shell">
+    <div className="min-h-screen bg-slate-50 md:flex">
       <Sidebar user={user} />
-      <div className="workspace">
+      <div className="min-w-0 flex-1">
         <Navbar user={user} />
-        <main className="workspace-content">
-          <Outlet />
+        <main className="mx-auto w-full max-w-[1680px] p-4 sm:p-6 lg:p-8">
+          <Outlet context={{ user }} />
         </main>
       </div>
     </div>

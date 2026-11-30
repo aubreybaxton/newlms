@@ -8,9 +8,26 @@ const attendanceSchema = new mongoose.Schema({
         required: true
     },
 
+    studentId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
+    },
+
     batch: {
         type: String,
         required: true
+    },
+
+    batchId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "batch",
+        default: null
+    },
+
+    course: {
+        type: String,
+        default: null
     },
 
     status: {
@@ -32,6 +49,7 @@ const attendanceSchema = new mongoose.Schema({
 
 })
 
+attendanceSchema.index({ studentId: 1, batchId: 1 }, { unique: true, sparse: true });
 
 
 const attendance = mongoose.model("attendance", attendanceSchema);

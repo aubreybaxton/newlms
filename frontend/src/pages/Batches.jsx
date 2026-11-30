@@ -1,29 +1,118 @@
-import { useEffect, useState } from 'react'
-import { CalendarClock, Layers, Plus, ShieldCheck } from 'lucide-react'
-import { apiRequest } from '../utility/api'
-import courseCatalog from '../utility/course'
+import { useEffect, useMemo, useState } from 'react'
+import { Button, Calendar, Card, Chip, DateField, DatePicker, Input, Label, ListBox, Select, Spinner, TimeField } from '@heroui/react'
+import { CalendarCheck2, CalendarClock, CalendarDays, Clock3, Layers, Plus, Search, ShieldCheck, Sparkles } from 'lucide-react'
+import StatCard from '../components/StatCard'
+import { useAdminStore } from '../store/useAdminStore'
 
 const emptyForm = {
   course: '',
   batch: '',
-  scheduledAt: '',
-  qrExpiresAt: '',
+  period: '',
+  startDate: null,
+  endDate: null,
+  startTime: null,
+  endTime: null,
+}
+
+function combineDateTime(dateValue, timeValue) {
+  if (!dateValue || !timeValue) return null
+  return new Date(
+    dateValue.year,
+    dateValue.month - 1,
+    dateValue.day,
+    timeValue.hour,
+    timeValue.minute,
+    timeValue.second ?? 0,
+  )
+}
+
+function BatchDatePicker({ label, value, onChange, minValue }) {
+  return (
+    <DatePicker value={value} onChange={onChange} minValue={minValue} isRequired>
+      <Label>{label}</Label>
+      <DateField.Group fullWidth>
+        <DateField.Input>
+          {(segment) => <DateField.Segment segment={segment} />}
+        </DateField.Input>
+        <DateField.Suffix>
+          <DatePicker.Trigger>
+            <DatePicker.TriggerIndicator />
+          </DatePicker.Trigger>
+        </DateField.Suffix>
+      </DateField.Group>
+      <DatePicker.Popover>
+        <Calendar aria-label={label}>
+          <Calendar.Header>
+            <Calendar.NavButton slot="previous" />
+            <Calendar.Heading />
+            <Calendar.NavButton slot="next" />
+          </Calendar.Header>
+          <Calendar.Grid>
+            <Calendar.GridHeader>
+              {(day) => <Calendar.HeaderCell>{day}</Calendar.HeaderCell>}
+            </Calendar.GridHeader>
+            <Calendar.GridBody>
+              {(date) => <Calendar.Cell date={date} />}
+            </Calendar.GridBody>
+          </Calendar.Grid>
+        </Calendar>
+      </DatePicker.Popover>
+    </DatePicker>
+  )
+}
+
+function BatchTimeField({ label, value, onChange }) {
+  return (
+    <TimeField value={value} onChange={onChange} isRequired>
+      <Label>{label}</Label>
+      <TimeField.Group fullWidth>
+        <TimeField.Input>
+          {(segment) => <TimeField.Segment segment={segment} />}
+        </TimeField.Input>
+      </TimeField.Group>
+    </TimeField>
+  )
+}
+const periodOptions = [
+  { value: 'morning', label: 'Morning' },
+  { value: 'afternoon', label: 'Afternoon' },
+  { value: 'evening', label: 'Evening' },
+]
+const filters = ['All', 'Scheduled', 'Active', 'Expired']
+const attendanceWindowMs = 60 * 60 * 1000
+
+function getBatchStatus(item, now) {
+  const startsAt = new Date(item.scheduledAt).getTime()
+  const expiresAt = startsAt + attendanceWindowMs
+  if (!item.isActive || item.classEndedAt || expiresAt <= now) return 'Expired'
+  if (startsAt > now) return 'Scheduled'
+  return 'Active'
+}
+
+function formatDate(value, options) {
+  return new Date(value).toLocaleDateString(undefined, options)
+}
+
+function formatTime(value) {
+  return new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
 function Batches() {
-  const [batches, setBatches] = useState([])
+  const courses = useAdminStore((state) => state.courses)
+  const batches = useAdminStore((state) => state.batches)
+  const fetchBatchesAndCourses = useAdminStore((state) => state.fetchBatchesAndCourses)
+  const createBatch = useAdminStore((state) => state.createBatch)
   const [form, setForm] = useState(emptyForm)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('All')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
-  const [now] = useState(() => new Date())
+  const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
     let active = true
-    apiRequest('/superadmin/batches')
-      .then(({ batches: batchList }) => {
-        if (active) setBatches(batchList)
-      })
+    fetchBatchesAndCourses()
       .catch((requestError) => {
         if (active) setError(requestError.message)
       })
@@ -34,24 +123,50 @@ function Batches() {
     return () => {
       active = false
     }
+  }, [fetchBatchesAndCourses])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
   }, [])
 
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
+
+    if (!form.course) {
+      setError('Choose a course for this batch.')
+      return
+    }
+    if (!form.period) {
+      setError('Choose a period for this batch.')
+      return
+    }
+
+    const scheduledAt = combineDateTime(form.startDate, form.startTime)
+    const endsAt = combineDateTime(form.endDate, form.endTime)
+    if (!scheduledAt || !endsAt || Number.isNaN(scheduledAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+      setError('Enter both a valid start and end date and time.')
+      return
+    }
+    if (endsAt <= scheduledAt) {
+      setError('The batch end date and time must be after its start.')
+      return
+    }
+
     setIsSaving(true)
 
     try {
-      const { batch } = await apiRequest('/superadmin/batches', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...form,
-          scheduledAt: new Date(form.scheduledAt).toISOString(),
-          qrExpiresAt: new Date(form.qrExpiresAt).toISOString(),
-        }),
+      await createBatch({
+        course: form.course,
+        batch: form.batch,
+        period: form.period,
+        scheduledAt: scheduledAt.toISOString(),
+        endsAt: endsAt.toISOString(),
       })
-      setBatches((current) => [batch, ...current])
       setForm(emptyForm)
+      setFilter('All')
+      setSearch('')
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -59,106 +174,221 @@ function Batches() {
     }
   }
 
-  const activeBatches = batches.filter((item) =>
-    item.isActive
-    && new Date(item.scheduledAt) <= now
-    && new Date(item.qrExpiresAt) > now,
-  ).length
+  const counts = useMemo(() => {
+    const totals = { Active: 0, Scheduled: 0, Expired: 0 }
+    batches.forEach((item) => { totals[getBatchStatus(item, now)] += 1 })
+    return totals
+  }, [batches, now])
+
+  const visibleBatches = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    return batches.filter((item) => {
+      const matchesFilter = filter === 'All' || getBatchStatus(item, now) === filter
+      const matchesSearch = !term || `${item.course} ${item.batch}`.toLowerCase().includes(term)
+      return matchesFilter && matchesSearch
+    })
+  }, [batches, filter, now, search])
+
+  const stats = [
+    { label: 'Total batches', value: batches.length, note: 'Across all courses', icon: Layers, tone: 'blue' },
+    { label: 'Active now', value: counts.Active, note: 'Attendance window open', icon: CalendarCheck2, tone: 'green' },
+    { label: 'Upcoming', value: counts.Scheduled, note: 'Ready for the next class', icon: CalendarClock, tone: 'violet' },
+  ]
 
   return (
-    <div className="page-stack">
-      <div className="page-heading page-heading-row">
-        <div><p className="eyebrow">SUPERADMIN</p><h1>Course batches</h1><p>Create and schedule batches for any course in the catalog.</p></div>
-        <div className="readonly-note"><ShieldCheck size={16} /><span>Superadmin only</span></div>
-      </div>
-
-      {error && <p className="form-error" role="alert">{error}</p>}
-
-      <div className="batch-layout">
-        <section className="content-card">
-          <div className="section-heading">
-            <div><span className="section-icon"><Plus size={18} /></span><h2>Create a batch</h2></div>
-          </div>
-          <form className="batch-form" onSubmit={handleSubmit}>
-            <label className="form-control form-span">
-              <span>Course</span>
-              <select
-                className="text-field"
-                value={form.course}
-                onChange={(event) => setForm({ ...form, course: event.target.value })}
-                required
-              >
-                <option value="" disabled>Select a course</option>
-                {courseCatalog.map((course) => <option key={course.id} value={course.courseName}>{course.courseName}</option>)}
-              </select>
-            </label>
-            <label className="form-control form-span">
-              <span>Batch name</span>
-              <input
-                className="text-field"
-                placeholder="e.g. MERN-2026-Morning"
-                value={form.batch}
-                onChange={(event) => setForm({ ...form, batch: event.target.value })}
-                required
-              />
-            </label>
-            <label className="form-control">
-              <span>Scheduled start</span>
-              <input
-                className="text-field"
-                type="datetime-local"
-                value={form.scheduledAt}
-                onChange={(event) => setForm({ ...form, scheduledAt: event.target.value })}
-                required
-              />
-            </label>
-            <label className="form-control">
-              <span>QR expires at</span>
-              <input
-                className="text-field"
-                type="datetime-local"
-                value={form.qrExpiresAt}
-                onChange={(event) => setForm({ ...form, qrExpiresAt: event.target.value })}
-                required
-              />
-            </label>
-            <p className="subtle-text form-span">The QR expiry must be later than the scheduled start.</p>
-            <button className="primary-button form-span" type="submit" disabled={isSaving}>
-              <Plus size={17} />{isSaving ? 'Creating…' : 'Create batch'}
-            </button>
-          </form>
-        </section>
-
-        <section className="content-card">
-          <div className="section-heading">
-            <div><span className="section-icon section-icon-violet"><Layers size={18} /></span><h2>Batch schedule</h2></div>
-            <span className="subtle-text">{activeBatches} active</span>
-          </div>
-          {isLoading ? (
-            <div className="empty-state" role="status">Loading batches…</div>
-          ) : batches.length === 0 ? (
-            <div className="empty-state">No batches yet. Create one for any course to get started.</div>
-          ) : (
-            <div className="batch-list">
-              {batches.map((item) => {
-                const isExpired = !item.isActive || new Date(item.qrExpiresAt) <= now
-                const isScheduled = !isExpired && new Date(item.scheduledAt) > now
-                const status = isExpired ? 'Expired' : isScheduled ? 'Scheduled' : 'Active'
-                return (
-                  <article className="batch-list-item" key={item._id}>
-                    <span className="batch-list-icon"><CalendarClock size={18} /></span>
-                    <div className="batch-list-info">
-                      <strong>{item.batch}</strong>
-                      <span>{item.course}</span>
-                      <small>{new Date(item.scheduledAt).toLocaleString()} · QR until {new Date(item.qrExpiresAt).toLocaleString()}</small>
-                    </div>
-                    <span className={`status-pill ${status === 'Active' ? 'status-present' : 'status-neutral'}`}>{status}</span>
-                  </article>
-                )
-              })}
+    <div className="space-y-6">
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-900 px-6 py-7 text-white shadow-lg shadow-blue-950/10 sm:px-8 sm:py-8">
+        <div className="pointer-events-none absolute -right-12 -top-20 size-64 rounded-full border border-white/10" />
+        <div className="pointer-events-none absolute -right-2 -top-10 size-44 rounded-full border border-white/10" />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-2xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] text-blue-100">
+              <ShieldCheck size={14} /> SUPERADMIN WORKSPACE
             </div>
-          )}
-        </section>
+            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Course batches</h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100/80">Plan class sessions, organize learners, and keep every course schedule in one place.</p>
+          </div>
+          <div className="flex items-center gap-2 self-start rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-xs text-blue-50 sm:self-auto">
+            <Sparkles size={16} className="text-amber-300" />
+            <span>Attendance is available until 1 hour after class starts</span>
+          </div>
+        </div>
+      </header>
+
+      <section className="grid gap-3 sm:grid-cols-3" aria-label="Batch statistics">
+        {stats.map((stat) => <StatCard key={stat.label} {...stat} value={isLoading ? '—' : stat.value} />)}
+      </section>
+
+      {error && <Chip className="w-full whitespace-normal" color="danger" variant="soft" role="alert">{error}</Chip>}
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(350px,0.9fr)_minmax(0,1.1fr)]">
+        <Card className="overflow-hidden border border-slate-200 shadow-sm">
+          <div className="bg-gradient-to-r from-blue-50 via-indigo-50 to-white px-5 py-5 rounded-xl sm:px-6">
+            <div className="flex items-center gap-3">
+              <span className="grid size-11 place-items-center rounded-2xl bg-blue-600 text-white shadow-md shadow-blue-600/20"><Plus size={20} /></span>
+              <div>
+                <h2 className="font-semibold text-slate-900">Create a batch</h2>
+                <p className="mt-1 text-xs text-slate-500">Set up a course session and its attendance window.</p>
+              </div>
+            </div>
+          </div>
+          <Card.Content className="p-5 sm:p-6">
+            <form className="grid gap-5" onSubmit={handleSubmit}>
+              <Select
+                placeholder="Choose a course"
+                value={form.course || null}
+                onChange={(course) => setForm((current) => ({ ...current, course: course ?? '' }))}
+                isDisabled={isLoading || courses.length === 0}
+                isRequired
+              >
+                <Label>Course</Label>
+                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {courses.map((course) => (
+                      <ListBox.Item key={course._id ?? course.courseName} id={course.courseName} textValue={course.courseName}>
+                        {course.courseName}<ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+                {!isLoading && courses.length === 0 && (
+                  <p className="text-xs text-slate-500">Add a course first before creating a batch.</p>
+                )}
+              </Select>
+
+              <div className="grid gap-2">
+                <Label htmlFor="batch-name">Batch name</Label>
+                <Input id="batch-name" placeholder="e.g. MERN-2026-Morning" value={form.batch} onChange={(event) => setForm((current) => ({ ...current, batch: event.target.value }))} required />
+                <span className="text-xs text-slate-500">Use a clear name students and teachers will recognize.</span>
+              </div>
+
+              <Select
+                placeholder="Choose a period"
+                value={form.period || null}
+                onChange={(period) => setForm((current) => ({ ...current, period: period ?? '' }))}
+                isRequired
+              >
+                <Label>Period</Label>
+                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {periodOptions.map(({ value, label }) => (
+                      <ListBox.Item key={value} id={value} textValue={label}>
+                        {label}<ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <BatchDatePicker
+                  label="Start date"
+                  value={form.startDate}
+                  onChange={(startDate) => setForm((current) => ({ ...current, startDate }))}
+                />
+                <BatchDatePicker
+                  label="End date"
+                  value={form.endDate}
+                  minValue={form.startDate ?? undefined}
+                  onChange={(endDate) => setForm((current) => ({ ...current, endDate }))}
+                />
+                <BatchTimeField
+                  label="Start time"
+                  value={form.startTime}
+                  onChange={(startTime) => setForm((current) => ({ ...current, startTime }))}
+                />
+                <BatchTimeField
+                  label="End time"
+                  value={form.endTime}
+                  onChange={(endTime) => setForm((current) => ({ ...current, endTime }))}
+                />
+                <p className="text-xs text-slate-500 sm:col-span-2">Attendance begins at the scheduled start and closes one hour after that time.</p>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
+                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-white text-blue-700 shadow-sm"><Clock3 size={16} /></span>
+                <div>
+                  <p className="text-xs font-semibold text-slate-800">One-hour attendance window</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-600">The assigned teacher can start class and enable QR attendance. Check-in closes automatically one hour after the scheduled start.</p>
+                </div>
+              </div>
+
+              <Button className="w-full shadow-sm shadow-blue-600/20" type="submit" isPending={isSaving} isDisabled={isLoading}>
+                <Plus size={17} />{isSaving ? 'Creating batch…' : 'Create batch'}
+              </Button>
+            </form>
+          </Card.Content>
+        </Card>
+
+        <Card className="border border-slate-200 shadow-sm">
+          <Card.Content className="p-5 sm:p-6">
+            <div className="mb-5 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-10 place-items-center rounded-xl bg-violet-50 text-violet-700"><Layers size={19} /></span>
+                  <div><h2 className="font-semibold text-slate-900">Batch schedule</h2><p className="mt-1 text-xs text-slate-500">{batches.length} scheduled {batches.length === 1 ? 'session' : 'sessions'}</p></div>
+                </div>
+                <Chip color="success" variant="soft">{counts.Active} active</Chip>
+              </div>
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <Input className="min-w-0 flex-1" type="search" aria-label="Search batches" placeholder="Search course or batch…" value={search} onChange={(event) => setSearch(event.target.value)} />
+                <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1" role="group" aria-label="Filter batches">
+                  {filters.map((item) => (
+                    <Button key={item} type="button" size="sm" variant={filter === item ? 'secondary' : 'tertiary'} aria-pressed={filter === item} onPress={() => setFilter(item)}>{item}</Button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {isLoading ? (
+              <div className="grid min-h-56 place-items-center gap-3 text-sm text-slate-500" role="status"><Spinner color="accent" />Loading your schedule…</div>
+            ) : visibleBatches.length === 0 ? (
+              <div className="grid min-h-56 place-items-center content-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-5 text-center">
+                <span className="grid size-12 place-items-center rounded-2xl bg-white text-slate-400 shadow-sm"><Search size={20} /></span>
+                <div>
+                  <p className="text-sm font-semibold text-slate-800">{batches.length === 0 ? 'No batches yet' : 'No matching batches'}</p>
+                  <p className="mt-1 max-w-xs text-xs leading-5 text-slate-500">{batches.length === 0 ? 'Create your first batch to start scheduling course sessions.' : 'Try a different search or status filter.'}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-3">
+                {visibleBatches.map((item) => {
+                  const scheduledAt = new Date(item.scheduledAt)
+                  const endsAt = item.endsAt ? new Date(item.endsAt) : null
+                  const expiresAt = new Date(scheduledAt.getTime() + attendanceWindowMs)
+                  const status = getBatchStatus(item, now)
+                  const statusColor = status === 'Active' ? 'success' : status === 'Expired' ? 'default' : 'accent'
+                  return (
+                    <article className="group rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-blue-200 hover:shadow-lg hover:shadow-slate-400/50 sm:p-5" key={item._id}>
+                      <div className="flex items-start gap-4">
+                        <div className="grid size-12 shrink-0 content-center justify-items-center rounded-xl bg-gradient-to-br from-blue-50 to-indigo-100 text-blue-700">
+                          <span className="text-[10px] font-bold uppercase tracking-wide">{formatDate(scheduledAt, { month: 'short' })}</span>
+                          <span className="text-lg font-bold leading-5">{formatDate(scheduledAt, { day: 'numeric' })}</span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-semibold text-slate-900">{item.batch}</h3>
+                            {item.period && <Chip size="sm" variant="soft" className="capitalize">{item.period}</Chip>}
+                            <Chip size="sm" color={statusColor} variant="soft">{status}</Chip>
+                          </div>
+                          <p className="mt-1 text-sm text-slate-600">{item.course}</p>
+                          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500">
+                            <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{formatDate(scheduledAt, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                            <span className="inline-flex items-center gap-1.5"><Clock3 size={14} />{formatTime(scheduledAt)}{endsAt ? ` – ${formatTime(endsAt)}` : ''}</span>
+                          </div>
+                          {endsAt && new Date(endsAt).toDateString() !== scheduledAt.toDateString() && <p className="mt-1 text-[11px] text-slate-400">Class ends {formatDate(endsAt, { month: 'short', day: 'numeric', year: 'numeric' })}</p>}
+                          <p className="mt-2 text-[11px] text-slate-400">Attendance closes {expiresAt.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+          </Card.Content>
+        </Card>
       </div>
     </div>
   )

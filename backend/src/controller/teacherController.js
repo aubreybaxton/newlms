@@ -1,0 +1,183 @@
+import mongoose from "mongoose";
+import qrcode from "qrcode";
+import Batch from "../model/batchSchema.js";
+import Course from "../model/courseSchema.js";
+
+const ATTENDANCE_WINDOW_MS = 60 * 60 * 1000;
+
+function isWithinAttendanceWindow(batchRecord, now = new Date()) {
+    const startsAt = new Date(batchRecord.scheduledAt).getTime();
+    return batchRecord.isActive
+        && startsAt <= now.getTime()
+        && now.getTime() < startsAt + ATTENDANCE_WINDOW_MS;
+}
+
+async function getAssignedCourseNames(teacherId) {
+    const courses = await Course.find({ teacher: teacherId }).select("courseName").lean();
+    return courses.map(({ courseName }) => courseName);
+}
+
+async function findAssignedBatch(teacherId, batchId) {
+    const courseNames = await getAssignedCourseNames(teacherId);
+    if (courseNames.length === 0) return null;
+    return Batch.findOne({ _id: batchId, course: { $in: courseNames } });
+}
+
+async function serializeBatch(batchRecord, now = new Date()) {
+    const result = batchRecord.toObject ? batchRecord.toObject() : batchRecord;
+    const attendanceWindowEndsAt = new Date(new Date(result.scheduledAt).getTime() + ATTENDANCE_WINDOW_MS);
+    const attendanceWindowOpen = isWithinAttendanceWindow(result, now);
+    const attendanceOpen = Boolean(
+        result.classStartedAt
+        && !result.classEndedAt
+        && result.attendanceEnabled
+        && !result.attendanceDisabledAt
+        && attendanceWindowOpen
+    );
+
+    return {
+        _id: result._id,
+        course: result.course,
+        batch: result.batch,
+        scheduledAt: result.scheduledAt,
+        isActive: result.isActive,
+        classStartedAt: result.classStartedAt,
+        classEndedAt: result.classEndedAt,
+        attendanceEnabled: result.attendanceEnabled,
+        attendanceEnabledAt: result.attendanceEnabledAt,
+        attendanceDisabledAt: result.attendanceDisabledAt,
+        attendanceWindowEndsAt,
+        attendanceWindowOpen,
+        attendanceOpen,
+        qrCodeDataUrl: attendanceOpen
+            ? await qrcode.toDataURL(result.qrToken, { errorCorrectionLevel: "M", margin: 2, width: 240 })
+            : null
+    };
+}
+
+export function requireTeacher(req, res, next) {
+    if (req.session.role !== "teacher" || !req.session.user?.id) {
+        return res.status(403).json({ message: "Sign in with a teacher account to continue." });
+    }
+
+    return next();
+}
+
+export async function getTeacherBatches(req, res) {
+    try {
+        const courses = await Course.find({ teacher: req.session.user.id })
+            .select("courseName duration startDate modules")
+            .sort({ courseName: 1 })
+            .lean();
+        const courseNames = courses.map(({ courseName }) => courseName);
+        const batchRecords = courseNames.length
+            ? await Batch.find({ course: { $in: courseNames } }).sort({ scheduledAt: 1 }).lean()
+            : [];
+        const now = new Date();
+
+        return res.json({
+            courses,
+            batches: await Promise.all(batchRecords.map((item) => serializeBatch(item, now)))
+        });
+    } catch (error) {
+        console.error("Could not load teacher batches:", error);
+        return res.status(500).json({ message: "Unable to load your assigned courses." });
+    }
+}
+
+export async function startBatchClass(req, res) {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(400).json({ message: "Invalid batch ID." });
+    }
+
+    try {
+        const batchRecord = await findAssignedBatch(req.session.user.id, req.params.id);
+        if (!batchRecord) {
+            return res.status(404).json({ message: "Assigned batch not found." });
+        }
+        if (!batchRecord.isActive) {
+            return res.status(409).json({ message: "This batch is inactive." });
+        }
+        if (batchRecord.classStartedAt) {
+            return res.status(409).json({ message: "This class has already been started." });
+        }
+
+        batchRecord.classStartedAt = new Date();
+        await batchRecord.save();
+        return res.json({ batch: await serializeBatch(batchRecord) });
+    } catch (error) {
+        console.error("Could not start teacher class:", error);
+        return res.status(500).json({ message: "Unable to start this class." });
+    }
+}
+
+export async function endBatchClass(req, res) {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(400).json({ message: "Invalid batch ID." });
+    }
+
+    try {
+        const batchRecord = await findAssignedBatch(req.session.user.id, req.params.id);
+        if (!batchRecord) {
+            return res.status(404).json({ message: "Assigned batch not found." });
+        }
+        if (!batchRecord.classStartedAt) {
+            return res.status(409).json({ message: "Start the class before ending it." });
+        }
+        if (batchRecord.classEndedAt) {
+            return res.status(409).json({ message: "This class has already been ended." });
+        }
+
+        const endedAt = new Date();
+        batchRecord.classEndedAt = endedAt;
+        if (batchRecord.attendanceEnabled) {
+            batchRecord.attendanceEnabled = false;
+            batchRecord.attendanceDisabledAt = endedAt;
+        }
+        await batchRecord.save();
+        return res.json({ batch: await serializeBatch(batchRecord) });
+    } catch (error) {
+        console.error("Could not end teacher class:", error);
+        return res.status(500).json({ message: "Unable to end this class." });
+    }
+}
+
+export async function updateBatchAttendance(req, res) {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(400).json({ message: "Invalid batch ID." });
+    }
+    if (typeof req.body.enabled !== "boolean") {
+        return res.status(400).json({ message: "Choose whether attendance should be enabled." });
+    }
+
+    try {
+        const batchRecord = await findAssignedBatch(req.session.user.id, req.params.id);
+        if (!batchRecord) {
+            return res.status(404).json({ message: "Assigned batch not found." });
+        }
+        if (!batchRecord.classStartedAt) {
+            return res.status(409).json({ message: "Start the class before changing attendance." });
+        }
+        if (batchRecord.classEndedAt) {
+            return res.status(409).json({ message: "This class has already ended." });
+        }
+
+        if (req.body.enabled) {
+            if (!isWithinAttendanceWindow(batchRecord)) {
+                return res.status(409).json({ message: "Attendance is available only until one hour after the scheduled start." });
+            }
+            batchRecord.attendanceEnabled = true;
+            batchRecord.attendanceEnabledAt = new Date();
+            batchRecord.attendanceDisabledAt = null;
+        } else {
+            batchRecord.attendanceEnabled = false;
+            batchRecord.attendanceDisabledAt = new Date();
+        }
+
+        await batchRecord.save();
+        return res.json({ batch: await serializeBatch(batchRecord) });
+    } catch (error) {
+        console.error("Could not update class attendance:", error);
+        return res.status(500).json({ message: "Unable to update attendance for this class." });
+    }
+}

@@ -14,10 +14,21 @@ const batchSchema = new mongoose.Schema({
         required: true
     },
 
+    period: {
+        type: String,
+        enum: ["morning", "afternoon", "evening"],
+        default: "morning"
+    },
+
     scheduledAt: {
         type: Date,
         default: Date.now
 
+    },
+
+    endsAt: {
+        type: Date,
+        default: null
     },
 
     qrToken: {
@@ -29,6 +40,31 @@ const batchSchema = new mongoose.Schema({
     qrExpiresAt: {
         type: Date,
         required: true
+    },
+
+    classStartedAt: {
+        type: Date,
+        default: null
+    },
+
+    classEndedAt: {
+        type: Date,
+        default: null
+    },
+
+    attendanceEnabled: {
+        type: Boolean,
+        default: false
+    },
+
+    attendanceEnabledAt: {
+        type: Date,
+        default: null
+    },
+
+    attendanceDisabledAt: {
+        type: Date,
+        default: null
     },
 
     isActive: {

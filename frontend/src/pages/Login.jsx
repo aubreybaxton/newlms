@@ -1,22 +1,25 @@
 import { useState } from 'react'
-import { ArrowRight, BookOpenCheck, GraduationCap, ShieldCheck, UserRound } from 'lucide-react'
+import {
+  ArrowRight,
+  BookOpenCheck,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  LockKeyhole,
+  Sparkles,
+} from 'lucide-react'
+import { Button, Card, Chip, Input, Label } from '@heroui/react'
 import { useNavigate } from 'react-router-dom'
-import { apiRequest } from '../utility/api'
-
-const roles = [
-  { value: 'admin', label: 'Administrator', icon: ShieldCheck },
-  { value: 'student', label: 'Student', icon: GraduationCap },
-  { value: 'superadmin', label: 'Super admin', icon: UserRound },
-]
+import { useAuthStore } from '../store/useAuthStore'
 
 function Login() {
-  const [role, setRole] = useState('admin')
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const navigate = useNavigate()
-  const selectedRole = roles.find((item) => item.value === role)
+  const login = useAuthStore((state) => state.login)
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -24,11 +27,13 @@ function Login() {
     setIsSubmitting(true)
 
     try {
-      const { user } = await apiRequest('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ role, identifier: identifier.trim(), password }),
-      })
-      navigate(user.role === 'student' ? '/student/dashboard' : '/admin/dashboard')
+      const user = await login(identifier, password)
+      const home = user.role === 'student'
+        ? '/student/dashboard'
+        : user.role === 'teacher'
+          ? '/teacher/dashboard'
+          : '/admin/dashboard'
+      navigate(home)
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -37,83 +42,91 @@ function Login() {
   }
 
   return (
-    <main className="login-shell">
-      <section className="login-art" aria-label="NewLMS introduction">
-        <div className="brand-lockup">
-          <span className="brand-mark"><BookOpenCheck size={23} /></span>
+    <main className="min-h-screen bg-slate-50 lg:grid lg:grid-cols-2">
+      <section className="relative hidden min-h-screen flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 p-10 text-white lg:flex xl:p-16" aria-label="NewLMS introduction">
+        <div className="pointer-events-none absolute -right-36 top-16 size-[28rem] rounded-full border border-white/10 bg-white/5 blur-3xl" />
+        <div className="relative z-10 flex items-center gap-3 text-lg font-bold tracking-tight">
+          <span className="grid size-11 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/20"><BookOpenCheck size={23} /></span>
           <span>NewLMS</span>
         </div>
-        <div className="login-art-copy">
-          <p className="eyebrow">LEARN · GROW · ACHIEVE</p>
-          <h1>Make every learning moment count.</h1>
-          <p>A simpler space to teach, learn, and keep your campus moving forward.</p>
+        <div className="relative z-10 max-w-xl py-16">
+          <div className="mb-5 inline-flex items-center gap-2 text-xs font-semibold tracking-[0.18em] text-blue-200"><Sparkles size={14} /> YOUR LEARNING SPACE</div>
+          <h1 className="text-5xl font-bold leading-[1.05] tracking-tight xl:text-6xl">Learning that moves <span className="text-blue-300">you forward.</span></h1>
+          <p className="mt-6 max-w-lg text-base leading-7 text-slate-300">Bring your courses, campus, and community together in one thoughtfully connected space.</p>
+          <div className="mt-10 grid gap-4">
+            <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-4">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/10 text-blue-200"><GraduationCap size={19} /></span>
+              <div><strong className="block text-sm">Built for learning</strong><span className="mt-1 block text-xs text-slate-300">Everything you need, all in one place.</span></div>
+            </div>
+            <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-4">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/10 text-blue-200"><BookOpenCheck size={18} /></span>
+              <div><strong className="block text-sm">Ready when you are</strong><span className="mt-1 block text-xs text-slate-300">Pick up right where your learning takes you.</span></div>
+            </div>
+          </div>
         </div>
-        <div className="login-art-footer">One platform for your learning community.</div>
+        <div className="relative z-10 flex items-center gap-3 text-xs text-slate-300"><span className="size-2 rounded-full bg-blue-300" />A brighter way to learn, teach, and grow.</div>
       </section>
 
-      <section className="login-panel">
-        <form className="login-form" onSubmit={handleSubmit}>
-          <div className="login-heading">
-            <span className="brand-mark brand-mark-light"><BookOpenCheck size={20} /></span>
-            <p className="eyebrow">WELCOME TO NEWLMS</p>
-            <h2>Sign in to your account</h2>
-            <p>Choose your account type to continue.</p>
-          </div>
+      <section className="grid min-h-screen place-items-center p-5 sm:p-8">
+        <Card className="w-full max-w-md border border-slate-200 shadow-xl shadow-slate-900/5">
+          <Card.Content className="p-6 sm:p-10">
+            <form className="flex w-full flex-col" onSubmit={handleSubmit}>
+              <div className="mb-8">
+                <span className="mb-6 grid size-12 place-items-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/20"><BookOpenCheck size={21} /></span>
+                <p className="mb-2 text-xs font-semibold tracking-[0.16em] text-blue-600">WELCOME BACK</p>
+                <h2 className="text-2xl font-bold tracking-tight text-slate-900">Sign in to NewLMS</h2>
+                <p className="mt-2 text-sm text-slate-500">Your learning space is just a sign-in away.</p>
+              </div>
 
-          <div className="role-picker" aria-label="Account type">
-            {roles.map(({ value, label, icon: Icon }) => (
-              <button
-                key={value}
-                type="button"
-                className={`role-option ${role === value ? 'is-selected' : ''}`}
-                aria-pressed={role === value}
-                onClick={() => {
-                  setRole(value)
-                  setError('')
-                }}
-              >
-                <Icon size={17} />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
+              <div className="mb-2 grid gap-2">
+                <Label className="text-sm font-medium text-slate-700" htmlFor="identifier">User</Label>
+                <Input
+                  id="identifier"
+                  type="text"
+                  autoComplete="username"
+                  placeholder="Email or account ID"
+                  value={identifier}
+                  onChange={(event) => setIdentifier(event.target.value)}
+                  required
+                />
+              </div>
 
-          <label className="field-label" htmlFor="identifier">
-            {role === 'superadmin' ? 'Super admin ID' : 'Email address'}
-          </label>
-          <input
-            id="identifier"
-            className="text-field"
-            type={role === 'superadmin' ? 'text' : 'email'}
-            autoComplete="username"
-            placeholder={role === 'superadmin' ? 'Enter your ID' : 'you@example.com'}
-            value={identifier}
-            onChange={(event) => setIdentifier(event.target.value)}
-            required
-          />
+              <div className="mb-2 mt-4 grid gap-2">
+                <Label className="text-sm font-medium text-slate-700" htmlFor="password">Password</Label>
+                <div className="relative">
+                <Input
+                  id="password"
+                  type={isPasswordVisible ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  className="w-full pr-12"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                />
+                <Button
+                  className="absolute right-1 top-1/2 -translate-y-1/2"
+                  isIconOnly
+                  size="sm"
+                  variant="tertiary"
+                  aria-label={isPasswordVisible ? 'Hide password' : 'Show password'}
+                  aria-pressed={isPasswordVisible}
+                  onPress={() => setIsPasswordVisible((visible) => !visible)}
+                >
+                  {isPasswordVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+                </Button>
+                </div>
+              </div>
 
-          <div className="field-label-row">
-            <label className="field-label" htmlFor="password">Password</label>
-          </div>
-          <input
-            id="password"
-            className="text-field"
-            type="password"
-            autoComplete="current-password"
-            placeholder="Enter your password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
+              {error && <Chip className="mt-3 whitespace-normal" color="danger" variant="soft" role="alert">{error}</Chip>}
 
-          {error && <p className="form-error" role="alert">{error}</p>}
-
-          <button className="primary-button login-submit" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Signing in…' : `Continue as ${selectedRole.label}`}
-            {!isSubmitting && <ArrowRight size={18} />}
-          </button>
-          <p className="login-footnote">Your account is protected with secure sign-in.</p>
-        </form>
+              <Button className="mt-6" type="submit" variant="primary" isPending={isSubmitting}>
+                {isSubmitting ? 'Signing in…' : 'Sign in'} {!isSubmitting && <ArrowRight size={18} />}
+              </Button>
+              <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-slate-500"><LockKeyhole size={14} />Your account is protected with secure sign-in.</p>
+            </form>
+          </Card.Content>
+        </Card>
       </section>
     </main>
   )

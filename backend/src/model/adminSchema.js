@@ -1,25 +1,9 @@
 import mongoose from "mongoose";
-
+import User from "./userSchema.js";
 
 const adminSchema = new mongoose.Schema({
-
-    name: String,
-    contact: Number,
-    email: {
-        type: String,
-        required: true,
-        unique: true,
-        lowercase: true,
-        trim: true
-    },
-    password: {
-        type: String,
-        required: true,
-        minlength: 8
-    },
-     course : "String"
-
+    course: String
 });
 
-const admin = mongoose.model("admin", adminSchema);
+const admin = mongoose.models.admin || User.discriminator("admin", adminSchema);
 export default admin;

@@ -1,44 +1,35 @@
-import { cloneElement, isValidElement, useEffect, useState } from 'react'
+import { cloneElement, isValidElement, useEffect } from 'react'
+import { Spinner } from '@heroui/react'
 import { Navigate } from 'react-router-dom'
-import { apiRequest } from '../utility/api'
+import { useAuthStore } from '../store/useAuthStore'
 
 function RequireRole({ allowedRoles, children }) {
-  const [user, setUser] = useState(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [isUnauthenticated, setIsUnauthenticated] = useState(false)
+  const user = useAuthStore((state) => state.user)
+  const isCheckingSession = useAuthStore((state) => state.isCheckingSession)
+  const hasCheckedSession = useAuthStore((state) => state.hasCheckedSession)
+  const sessionError = useAuthStore((state) => state.sessionError)
+  const isUnauthenticated = useAuthStore((state) => state.isUnauthenticated)
+  const checkSession = useAuthStore((state) => state.checkSession)
 
   useEffect(() => {
-    let active = true
-    apiRequest('/auth/session')
-      .then(({ user: sessionUser }) => {
-        if (active) setUser(sessionUser)
-      })
-      .catch((requestError) => {
-        if (!active) return
-        if (requestError.status === 401) {
-          setIsUnauthenticated(true)
-        } else {
-          setError(requestError.message)
-        }
-      })
-      .finally(() => {
-        if (active) setIsLoading(false)
-      })
-
-    return () => {
-      active = false
+    if (!hasCheckedSession && !isCheckingSession) {
+      checkSession()
     }
-  }, [])
+  }, [hasCheckedSession, isCheckingSession, checkSession])
 
-  if (isLoading) {
-    return <div className="loading-screen" role="status">Loading your workspace…</div>
+  if (!hasCheckedSession || isCheckingSession) {
+    return <div className="grid min-h-screen place-items-center gap-3 text-sm text-slate-600" role="status"><Spinner color="accent" />Loading your workspace…</div>
   }
   if (isUnauthenticated) return <Navigate to="/" replace />
-  if (error) return <div className="loading-screen" role="alert">Unable to verify your session: {error}</div>
+  if (sessionError) return <div className="grid min-h-screen place-items-center text-sm text-danger" role="alert">Unable to verify your session: {sessionError}</div>
   if (!user) return <Navigate to="/" replace />
   if (!allowedRoles.includes(user.role)) {
-    return <Navigate to={user.role === 'student' ? '/student/dashboard' : '/admin/dashboard'} replace />
+    const home = user.role === 'student'
+      ? '/student/dashboard'
+      : user.role === 'teacher'
+        ? '/teacher/dashboard'
+        : '/admin/dashboard'
+    return <Navigate to={home} replace />
   }
 
   return isValidElement(children) ? cloneElement(children, { user }) : children

@@ -1,19 +1,13 @@
 import mongoose from "mongoose";
-
-
+import User from "./userSchema.js";
 
 const superadminSchema = new mongoose.Schema({
-        id: {
+    id: {
         type: String,
         required: true,
         unique: true
-    },
-    password: {
-        type: String,
-        required: true
     }
-
 });
 
-const superadmin = mongoose.model("superadmin", superadminSchema);
+const superadmin = mongoose.models.superadmin || User.discriminator("superadmin", superadminSchema);
 export default superadmin;
