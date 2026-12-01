@@ -5,6 +5,28 @@ import User from "../model/userSchema.js";
 
 const VALID_PERIODS = ["morning", "afternoon", "evening"];
 
+function parseEnrolledStudents(value) {
+    if (value === undefined) {
+        return { value: undefined };
+    }
+    if (!Array.isArray(value)) {
+        return { error: "Enrolled students must be a list of student IDs." };
+    }
+
+    const ids = [...new Set(
+        value
+            .filter((item) => typeof item === "string")
+            .map((item) => item.trim())
+            .filter(Boolean)
+    )];
+
+    if (ids.some((id) => !mongoose.isValidObjectId(id))) {
+        return { error: "Select valid student accounts." };
+    }
+
+    return { value: ids };
+}
+
 function parseBatchInput(body = {}) {
     const course = typeof body.course === "string" ? body.course.trim() : "";
     const batchName = typeof body.batch === "string" ? body.batch.trim() : "";
@@ -12,6 +34,7 @@ function parseBatchInput(body = {}) {
     const teacherId = typeof body.teacherId === "string" ? body.teacherId.trim() : "";
     const scheduledAt = typeof body.scheduledAt === "string" ? new Date(body.scheduledAt) : null;
     const endsAt = typeof body.endsAt === "string" && body.endsAt ? new Date(body.endsAt) : null;
+    const { value: enrolledStudents, error: enrolledStudentsError } = parseEnrolledStudents(body.enrolledStudents);
 
     if (!course || !batchName || !scheduledAt || Number.isNaN(scheduledAt.getTime())) {
         return { error: "Course, batch name, and a valid schedule are required." };
@@ -25,6 +48,9 @@ function parseBatchInput(body = {}) {
     if (teacherId && !mongoose.isValidObjectId(teacherId)) {
         return { error: "Select a valid teacher." };
     }
+    if (enrolledStudentsError) {
+        return { error: enrolledStudentsError };
+    }
 
     return {
         data: {
@@ -32,11 +58,28 @@ function parseBatchInput(body = {}) {
             batch: batchName,
             period,
             teacherId,
+            enrolledStudents,
             scheduledAt,
             endsAt,
             qrExpiresAt: new Date(scheduledAt.getTime() + 60 * 60 * 1000)
         }
     };
+}
+
+async function validateBatchRelations(teacherId, enrolledStudents) {
+    if (teacherId && !await User.exists({ _id: teacherId, role: "teacher" })) {
+        return "The selected teacher could not be found.";
+    }
+    if (enrolledStudents?.length) {
+        const studentCount = await User.countDocuments({
+            _id: { $in: enrolledStudents },
+            role: "student"
+        });
+        if (studentCount !== enrolledStudents.length) {
+            return "One or more selected students could not be found.";
+        }
+    }
+    return null;
 }
 
 export function requireSuperadmin(req, res, next) {
@@ -52,6 +95,7 @@ export async function getBatches(req, res) {
         const batches = await batch.find()
             .select("-qrToken")
             .populate("teacher", "name email")
+            .populate("enrolledStudents", "name email batch")
             .sort({ scheduledAt: -1 })
             .lean();
         return res.json({ batches });
@@ -68,8 +112,9 @@ export async function createBatch(req, res) {
     }
 
     try {
-        if (data.teacherId && !await User.exists({ _id: data.teacherId, role: "teacher" })) {
-            return res.status(400).json({ message: "The selected teacher could not be found." });
+        const relationError = await validateBatchRelations(data.teacherId, data.enrolledStudents);
+        if (relationError) {
+            return res.status(400).json({ message: relationError });
         }
 
         const createdBatch = await batch.create({
@@ -77,12 +122,16 @@ export async function createBatch(req, res) {
             batch: data.batch,
             period: data.period,
             teacher: data.teacherId || null,
+            enrolledStudents: data.enrolledStudents ?? [],
             scheduledAt: data.scheduledAt,
             endsAt: data.endsAt,
             qrToken: randomBytes(32).toString("hex"),
             qrExpiresAt: data.qrExpiresAt
         });
-        await createdBatch.populate("teacher", "name email");
+        await createdBatch.populate([
+            { path: "teacher", select: "name email" },
+            { path: "enrolledStudents", select: "name email batch" }
+        ]);
         const result = createdBatch.toObject();
         delete result.qrToken;
         return res.status(201).json({ batch: result });
@@ -106,25 +155,32 @@ export async function updateBatch(req, res) {
     }
 
     try {
-        if (data.teacherId && !await User.exists({ _id: data.teacherId, role: "teacher" })) {
-            return res.status(400).json({ message: "The selected teacher could not be found." });
+        const relationError = await validateBatchRelations(data.teacherId, data.enrolledStudents);
+        if (relationError) {
+            return res.status(400).json({ message: relationError });
+        }
+
+        const updates = {
+            course: data.course,
+            batch: data.batch,
+            period: data.period,
+            teacher: data.teacherId || null,
+            scheduledAt: data.scheduledAt,
+            endsAt: data.endsAt,
+            qrExpiresAt: data.qrExpiresAt
+        };
+        if (data.enrolledStudents !== undefined) {
+            updates.enrolledStudents = data.enrolledStudents;
         }
 
         const updatedBatch = await batch.findByIdAndUpdate(
             req.params.id,
-            {
-                course: data.course,
-                batch: data.batch,
-                period: data.period,
-                teacher: data.teacherId || null,
-                scheduledAt: data.scheduledAt,
-                endsAt: data.endsAt,
-                qrExpiresAt: data.qrExpiresAt
-            },
+            updates,
             { new: true, runValidators: true }
         )
             .select("-qrToken")
             .populate("teacher", "name email")
+            .populate("enrolledStudents", "name email batch")
             .lean();
 
         if (!updatedBatch) {

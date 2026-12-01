@@ -80,15 +80,17 @@ export const useAdminStore = create((set) => ({
   },
 
   fetchBatchesAndCourses: async () => {
-    const [batchesRes, coursesRes, teachersRes] = await Promise.all([
+    const [batchesRes, coursesRes, teachersRes, studentsRes] = await Promise.all([
       apiClient.get('/superadmin/batches'),
       apiClient.get('/admin/courses'),
       apiClient.get('/admin/teachers'),
+      apiClient.get('/admin/students'),
     ])
     set({
       batches: batchesRes.data.batches,
       courses: coursesRes.data.courses,
       teachers: teachersRes.data.teachers,
+      students: studentsRes.data.students,
     })
   },
 

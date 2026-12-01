@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarDate, Time } from '@internationalized/date'
-import { Button, Calendar, Card, Chip, DateField, DatePicker, Input, Label, ListBox, Select, Spinner, TimeField } from '@heroui/react'
-import { CalendarCheck2, CalendarClock, CalendarDays, Clock3, GraduationCap, Layers, Pencil, Plus, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { Button, Calendar, Card, Checkbox, Chip, DateField, DatePicker, Input, Label, ListBox, Select, Spinner, TimeField } from '@heroui/react'
+import { CalendarCheck2, CalendarClock, CalendarDays, Clock3, GraduationCap, Layers, Pencil, Plus, Search, ShieldCheck, Sparkles, Trash2, UsersRound, X } from 'lucide-react'
+import CustomModal from '../components/CustomModal'
 import StatCard from '../components/StatCard'
 import { useAdminStore } from '../store/useAdminStore'
 
@@ -18,6 +19,7 @@ const emptyForm = {
   batch: '',
   period: '',
   teacherId: '',
+  enrolledStudents: [],
   startDate: null,
   endDate: null,
   startTime: null,
@@ -88,15 +90,22 @@ const periodOptions = [
   { value: 'afternoon', label: 'Afternoon' },
   { value: 'evening', label: 'Evening' },
 ]
-const filters = ['All', 'Scheduled', 'Active', 'Expired']
+const filters = ['All', 'Scheduled', 'Live', 'Expired']
 const attendanceWindowMs = 60 * 60 * 1000
 
+function toDayTimestamp(value) {
+  const date = new Date(value)
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+}
+
 function getBatchStatus(item, now) {
-  const startsAt = new Date(item.scheduledAt).getTime()
-  const expiresAt = startsAt + attendanceWindowMs
-  if (!item.isActive || item.classEndedAt || expiresAt <= now) return 'Expired'
-  if (startsAt > now) return 'Scheduled'
-  return 'Active'
+  if (!item.isActive || item.classEndedAt) return 'Expired'
+  const todayDay = toDayTimestamp(now)
+  const startDay = toDayTimestamp(item.scheduledAt)
+  const endDay = toDayTimestamp(item.endsAt || new Date(new Date(item.scheduledAt).getTime() + attendanceWindowMs))
+  if (todayDay >= startDay && todayDay <= endDay) return 'Live'
+  if (todayDay < startDay) return 'Scheduled'
+  return 'Expired'
 }
 
 function formatDate(value, options) {
@@ -111,12 +120,15 @@ function Batches() {
   const courses = useAdminStore((state) => state.courses)
   const batches = useAdminStore((state) => state.batches)
   const teachers = useAdminStore((state) => state.teachers)
+  const students = useAdminStore((state) => state.students)
   const fetchBatchesAndCourses = useAdminStore((state) => state.fetchBatchesAndCourses)
   const createBatch = useAdminStore((state) => state.createBatch)
   const updateBatch = useAdminStore((state) => state.updateBatch)
   const deleteBatch = useAdminStore((state) => state.deleteBatch)
   const [form, setForm] = useState(emptyForm)
+  const [studentSearch, setStudentSearch] = useState('')
   const [editingBatch, setEditingBatch] = useState(null)
+  const [viewingBatch, setViewingBatch] = useState(null)
   const [deletingBatchId, setDeletingBatchId] = useState(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All')
@@ -177,6 +189,7 @@ function Batches() {
         batch: form.batch,
         period: form.period,
         teacherId: form.teacherId,
+        enrolledStudents: form.enrolledStudents,
         scheduledAt: scheduledAt.toISOString(),
         endsAt: endsAt.toISOString(),
       }
@@ -206,6 +219,9 @@ function Batches() {
       batch: item.batch ?? '',
       period: item.period ?? 'morning',
       teacherId: item.teacher?._id ?? '',
+      enrolledStudents: Array.isArray(item.enrolledStudents)
+        ? item.enrolledStudents.map((student) => (typeof student === 'string' ? student : student._id)).filter(Boolean)
+        : [],
       startDate: toCalendarDate(start),
       endDate: toCalendarDate(end),
       startTime: toTimeValue(start),
@@ -238,8 +254,29 @@ function Batches() {
     }
   }
 
+  const filteredStudents = useMemo(() => {
+    const term = studentSearch.trim().toLowerCase()
+    if (!term) return students
+    return students.filter((student) =>
+      [student.name, student.email, student.batch].some((value) => value?.toLowerCase().includes(term)),
+    )
+  }, [studentSearch, students])
+
+  const selectedStudentObjects = useMemo(() => {
+    const selectedSet = new Set(form.enrolledStudents)
+    return students.filter((student) => selectedSet.has(student._id))
+  }, [form.enrolledStudents, students])
+
+  const viewingStudents = useMemo(() => {
+    if (!viewingBatch || !Array.isArray(viewingBatch.enrolledStudents)) return []
+    const studentMap = new Map(students.map((student) => [student._id, student]))
+    return viewingBatch.enrolledStudents
+      .map((entry) => (typeof entry === 'string' ? studentMap.get(entry) ?? { _id: entry, name: 'Student', email: entry } : entry))
+      .filter(Boolean)
+  }, [students, viewingBatch])
+
   const counts = useMemo(() => {
-    const totals = { Active: 0, Scheduled: 0, Expired: 0 }
+    const totals = { Live: 0, Scheduled: 0, Expired: 0 }
     batches.forEach((item) => { totals[getBatchStatus(item, now)] += 1 })
     return totals
   }, [batches, now])
@@ -255,7 +292,7 @@ function Batches() {
 
   const stats = [
     { label: 'Total batches', value: batches.length, note: 'Across all courses', icon: Layers, tone: 'blue' },
-    { label: 'Active now', value: counts.Active, note: 'Attendance window open', icon: CalendarCheck2, tone: 'green' },
+    { label: 'Live now', value: counts.Live, note: 'Running today', icon: CalendarCheck2, tone: 'green' },
     { label: 'Upcoming', value: counts.Scheduled, note: 'Ready for the next class', icon: CalendarClock, tone: 'violet' },
   ]
 
@@ -384,6 +421,80 @@ function Batches() {
                 </p>
               </Select>
 
+              <fieldset className="grid gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <legend className="text-sm font-medium text-slate-700">Enroll students</legend>
+                  <span className="text-xs font-medium text-blue-600">{form.enrolledStudents.length} selected</span>
+                </div>
+                <Input
+                  type="search"
+                  aria-label="Search students to enroll"
+                  placeholder="Search students by name, email, or batch…"
+                  value={studentSearch}
+                  onChange={(event) => setStudentSearch(event.target.value)}
+                  disabled={isLoading || students.length === 0}
+                />
+                {selectedStudentObjects.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedStudentObjects.map((student) => (
+                      <Chip
+                        key={student._id}
+                        size="sm"
+                        color="accent"
+                        variant="soft"
+                        className="gap-1 pr-1"
+                      >
+                        <span className="max-w-36 truncate">{student.name || student.email}</span>
+                        <button
+                          type="button"
+                          onClick={() => setForm((current) => ({
+                            ...current,
+                            enrolledStudents: current.enrolledStudents.filter((id) => id !== student._id),
+                          }))}
+                          className="rounded-full p-0.5 hover:bg-blue-200/60"
+                          aria-label={`Remove ${student.name || student.email}`}
+                        >
+                          <X size={12} />
+                        </button>
+                      </Chip>
+                    ))}
+                  </div>
+                )}
+                {students.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
+                    {isLoading ? 'Loading students…' : 'No student accounts are available yet.'}
+                  </p>
+                ) : filteredStudents.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
+                    No students match "{studentSearch}".
+                  </p>
+                ) : (
+                  <div className="grid max-h-44 gap-2 overflow-y-auto rounded-xl border border-slate-200 p-3">
+                    {filteredStudents.map((student) => (
+                      <Checkbox
+                        key={student._id}
+                        className="min-w-0"
+                        isSelected={form.enrolledStudents.includes(student._id)}
+                        onChange={(isSelected) => setForm((current) => ({
+                          ...current,
+                          enrolledStudents: isSelected
+                            ? [...current.enrolledStudents, student._id]
+                            : current.enrolledStudents.filter((id) => id !== student._id),
+                        }))}
+                      >
+                        <Checkbox.Content className="min-w-0">
+                          <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+                          <div className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-medium text-slate-800">{student.name || 'Unnamed student'}</span>
+                            <span className="block truncate text-[11px] text-slate-500">{student.email}{student.batch ? ` · ${student.batch}` : ''}</span>
+                          </div>
+                        </Checkbox.Content>
+                      </Checkbox>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <BatchDatePicker
                   label="Start date"
@@ -440,7 +551,7 @@ function Batches() {
                   <span className="grid size-10 place-items-center rounded-xl bg-violet-50 text-violet-700"><Layers size={19} /></span>
                   <div><h2 className="font-semibold text-slate-900">Batch schedule</h2><p className="mt-1 text-xs text-slate-500">{batches.length} scheduled {batches.length === 1 ? 'session' : 'sessions'}</p></div>
                 </div>
-                <Chip color="success" variant="soft">{counts.Active} active</Chip>
+                <Chip color="success" variant="soft">{counts.Live} live</Chip>
               </div>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <Input className="min-w-0 flex-1" type="search" aria-label="Search batches" placeholder="Search course or batch…" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -469,7 +580,7 @@ function Batches() {
                   const endsAt = item.endsAt ? new Date(item.endsAt) : null
                   const expiresAt = new Date(scheduledAt.getTime() + attendanceWindowMs)
                   const status = getBatchStatus(item, now)
-                  const statusColor = status === 'Active' ? 'success' : status === 'Expired' ? 'default' : 'accent'
+                  const statusColor = status === 'Live' ? 'success' : status === 'Expired' ? 'default' : 'accent'
                   return (
                     <article className="group rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-blue-200 hover:shadow-lg hover:shadow-slate-400/50 sm:p-5" key={item._id}>
                       <div className="flex items-start gap-4">
@@ -513,6 +624,14 @@ function Batches() {
                             <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{formatDate(scheduledAt, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span>
                             <span className="inline-flex items-center gap-1.5"><Clock3 size={14} />{formatTime(scheduledAt)}{endsAt ? ` – ${formatTime(endsAt)}` : ''}</span>
                             <span className="inline-flex items-center gap-1.5"><GraduationCap size={14} />{item.teacher?.name ?? item.teacher?.email ?? 'Teacher not assigned'}</span>
+                            <button
+                              type="button"
+                              onClick={() => setViewingBatch(item)}
+                              className="inline-flex items-center gap-1.5 font-medium text-blue-600 hover:text-blue-700 hover:underline"
+                            >
+                              <UsersRound size={14} />
+                              {Array.isArray(item.enrolledStudents) ? item.enrolledStudents.length : 0} enrolled
+                            </button>
                           </div>
                           {endsAt && new Date(endsAt).toDateString() !== scheduledAt.toDateString() && <p className="mt-1 text-[11px] text-slate-400">Class ends {formatDate(endsAt, { month: 'short', day: 'numeric', year: 'numeric' })}</p>}
                           <p className="mt-2 text-[11px] text-slate-400">Attendance closes {expiresAt.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
@@ -526,6 +645,44 @@ function Batches() {
           </Card.Content>
         </Card>
       </div>
+
+      <CustomModal
+        isOpen={Boolean(viewingBatch)}
+        onOpenChange={(isOpen) => { if (!isOpen) setViewingBatch(null) }}
+        onClose={() => setViewingBatch(null)}
+        triggerButton={null}
+        ModalSize="xl"
+        icon={UsersRound}
+        ModalHeading={viewingBatch ? `Enrolled students — ${viewingBatch.batch}` : 'Enrolled students'}
+        ModalDescription={viewingBatch ? `${viewingBatch.course} · ${viewingStudents.length} ${viewingStudents.length === 1 ? 'student' : 'students'}` : ''}
+        closeText="Close"
+        ModalBody={
+          <div className="sm:col-span-2">
+            {viewingStudents.length === 0 ? (
+              <div className="grid min-h-32 place-items-center rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                No students are enrolled in this batch yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {viewingStudents.map((student) => (
+                  <div key={student._id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-blue-50 text-xs font-semibold text-blue-700">
+                        {(student.name || student.email || '?').slice(0, 1).toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-900">{student.name || 'Unnamed student'}</p>
+                        <p className="truncate text-xs text-slate-500">{student.email || 'No email'}</p>
+                      </div>
+                    </div>
+                    {student.batch && <Chip size="sm" variant="soft">{student.batch}</Chip>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        }
+      />
     </div>
   )
 }
