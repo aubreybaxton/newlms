@@ -19,8 +19,10 @@ async function getAssignedCourseNames(teacherId) {
 
 async function findAssignedBatch(teacherId, batchId) {
     const courseNames = await getAssignedCourseNames(teacherId);
-    if (courseNames.length === 0) return null;
-    return Batch.findOne({ _id: batchId, course: { $in: courseNames } });
+    const matchCriteria = courseNames.length
+        ? { $or: [{ teacher: teacherId }, { teacher: null, course: { $in: courseNames } }] }
+        : { teacher: teacherId };
+    return Batch.findOne({ _id: batchId, ...matchCriteria });
 }
 
 async function serializeBatch(batchRecord, now = new Date()) {
@@ -65,13 +67,25 @@ export function requireTeacher(req, res, next) {
 
 export async function getTeacherBatches(req, res) {
     try {
-        const courses = await Course.find({ teacher: req.session.user.id })
-            .select("courseName duration startDate modules")
-            .sort({ courseName: 1 })
+        const legacyCourses = await Course.find({ teacher: req.session.user.id })
+            .select("courseName")
             .lean();
-        const courseNames = courses.map(({ courseName }) => courseName);
-        const batchRecords = courseNames.length
-            ? await Batch.find({ course: { $in: courseNames } }).sort({ scheduledAt: 1 }).lean()
+        const legacyCourseNames = legacyCourses.map(({ courseName }) => courseName);
+        const batchFilter = legacyCourseNames.length
+            ? { $or: [{ teacher: req.session.user.id }, { teacher: null, course: { $in: legacyCourseNames } }] }
+            : { teacher: req.session.user.id };
+
+        const batchRecords = await Batch.find(batchFilter).sort({ scheduledAt: 1 }).lean();
+        const assignedCourseNames = [...new Set([
+            ...legacyCourseNames,
+            ...batchRecords.map(({ course }) => course)
+        ])];
+
+        const courses = assignedCourseNames.length
+            ? await Course.find({ courseName: { $in: assignedCourseNames } })
+                .select("courseName duration startDate modules")
+                .sort({ courseName: 1 })
+                .lean()
             : [];
         const now = new Date();
 

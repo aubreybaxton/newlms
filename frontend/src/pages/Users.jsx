@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, Plus, UsersRound, X } from 'lucide-react'
-import { Button, Card, Checkbox, Chip, Input, Label, ListBox, Modal, Select, Spinner, Table } from '@heroui/react'
+import { Download, Plus, UsersRound,UserPen,Trash } from 'lucide-react'
+import { Button, Card, Checkbox, Chip, Input, Label, ListBox, Select, Spinner, Table } from '@heroui/react'
 import { useOutletContext } from 'react-router-dom'
+import CustomModal from '../components/CustomModal'
 import { useAdminStore } from '../store/useAdminStore'
 import { downloadCsv } from '../utility/csv'
 import courseCatalog from '../utility/course'
@@ -190,7 +191,8 @@ function Users() {
                           <Table.Cell>{item.role === 'student' ? item.batch || <span className="text-slate-400">Not assigned</span> : '—'}</Table.Cell>
                           <Table.Cell>{item.contact || '—'}</Table.Cell>
                           <Table.Cell>
-                            {canManage(item) ? <div className="flex items-center gap-1"><Button size="sm" variant="tertiary" onPress={() => openEditForm(item)}>Edit</Button><Button size="sm" variant="danger-soft" onPress={() => handleDelete(item)}>Remove</Button></div> : <Chip size="sm" variant="soft">Protected</Chip>}
+                            {canManage(item) ? <div className="flex items-center gap-1"><Button size="sm" variant="tertiary" onPress={() => openEditForm(item)}><UserPen /></Button>
+                            <Button size="sm" variant="danger-soft" onPress={() => handleDelete(item)}><Trash /></Button></div> : <Chip size="sm" variant="soft">Protected</Chip>}
                           </Table.Cell>
                         </Table.Row>
                       ))}
@@ -203,72 +205,74 @@ function Users() {
         </Card.Content>
       </Card>
 
-      <Modal>
-        <Modal.Backdrop
-          variant="blur"
-          isOpen={isModalOpen}
-          isDismissable={!isSaving}
-          onOpenChange={(isOpen) => { if (!isSaving) setIsModalOpen(isOpen) }}
-        >
-          <Modal.Container size="lg" scroll="inside" className="w-full max-w-2xl">
-            <Modal.Dialog aria-labelledby="user-form-title" className="max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl">
-              <form className="grid gap-5 p-5 sm:p-7" onSubmit={handleSubmit}>
-                <Modal.Header className="flex items-start justify-between gap-4 p-0">
-                  <div><Modal.Heading id="user-form-title" className="text-xl font-semibold text-slate-900">{editingUser ? 'Edit user' : 'Add a user'}</Modal.Heading><p className="mt-1 text-sm text-slate-500">Enter account details and choose the appropriate role.</p></div>
-                  <Button isIconOnly size="sm" variant="tertiary" aria-label="Close dialog" onPress={() => setIsModalOpen(false)} isDisabled={isSaving}><X size={18} /></Button>
-                </Modal.Header>
-                <Modal.Body className="grid gap-4 p-0 sm:grid-cols-2">
-                  <div className="grid gap-2"><Label htmlFor="user-name">Full name</Label><Input id="user-name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required /></div>
-                  <Select value={form.role} onChange={(role) => setForm({ ...form, role: role ?? 'student' })} isDisabled={Boolean(editingUser)}>
-                    <Label>Role</Label><Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-                    <Select.Popover><ListBox>{(currentUser?.role === 'superadmin' ? userRoles : userRoles.slice(0, 2)).map((role) => <ListBox.Item key={role} id={role} textValue={roleLabels[role]}>{roleLabels[role]}<ListBox.ItemIndicator /></ListBox.Item>)}</ListBox></Select.Popover>
-                  </Select>
-                  <div className="grid gap-2"><Label htmlFor="user-email">Email address</Label><Input id="user-email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} required={form.role !== 'superadmin'} /></div>
-                  {!editingUser && form.role === 'superadmin' && <div className="grid gap-2"><Label htmlFor="user-superadmin-id">Sign-in ID</Label><Input id="user-superadmin-id" value={form.id} onChange={(event) => setForm({ ...form, id: event.target.value })} required /></div>}
-                  {!editingUser && <div className="grid gap-2"><Label htmlFor="user-password">Temporary password</Label><Input id="user-password" type="password" minLength={form.role === 'superadmin' ? 12 : 8} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} required /><span className="text-xs text-slate-500">At least {form.role === 'superadmin' ? 12 : 8} characters.</span></div>}
-                  <div className="grid gap-2"><Label htmlFor="user-contact">Contact number</Label><Input id="user-contact" inputMode="numeric" value={form.contact} onChange={(event) => setForm({ ...form, contact: event.target.value })} /></div>
-                  {form.role === 'student' && <>
-                    <fieldset className="grid gap-2 sm:col-span-2">
-                      <legend className="mb-2 text-sm font-medium text-slate-700">Assign courses</legend>
-                      <p className="text-xs text-slate-500">Select one or more courses from the catalog.</p>
-                      <div className="grid max-h-48 gap-2 overflow-y-auto rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
-                        {[...new Set([
-                          ...form.courses.filter((selected) => !courseCatalog.some((course) => course.courseName === selected)),
-                          ...courseCatalog.map((course) => course.courseName),
-                        ])].map((courseName) => (
-                          <Checkbox
-                            key={courseName}
-                            isSelected={form.courses.includes(courseName)}
-                            onChange={(isSelected) => setForm((current) => ({
-                              ...current,
-                              courses: isSelected
-                                ? [...current.courses, courseName]
-                                : current.courses.filter((item) => item !== courseName),
-                            }))}
-                          >
-                            <Checkbox.Content><Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>{courseName}</Checkbox.Content>
-                          </Checkbox>
-                        ))}
-                      </div>
-                      <span className="text-xs text-slate-500">{form.courses.length} selected</span>
-                    </fieldset>
-                    <div className="grid gap-2"><Label htmlFor="user-batch">Batch</Label><Input id="user-batch" value={form.batch} onChange={(event) => setForm({ ...form, batch: event.target.value })} /></div>
-                    <Select className="min-w-0" placeholder="Prefer not to say" value={form.gender || null} onChange={(gender) => setForm((current) => ({ ...current, gender: gender ?? '' }))}>
-                      <Label>Gender</Label><Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-                      <Select.Popover><ListBox>{['Female', 'Male', 'Non-binary'].map((gender) => <ListBox.Item key={gender} id={gender} textValue={gender}>{gender}<ListBox.ItemIndicator /></ListBox.Item>)}</ListBox></Select.Popover>
-                    </Select>
-                  </>}
-                  {error && <Chip className="whitespace-normal sm:col-span-2" color="danger" variant="soft" role="alert">{error}</Chip>}
-                </Modal.Body>
-                <Modal.Footer className="flex justify-end gap-2 p-0">
-                  <Button type="button" variant="secondary" onPress={() => setIsModalOpen(false)} isDisabled={isSaving}>Cancel</Button>
-                  <Button type="submit" isPending={isSaving}>{isSaving ? 'Saving…' : editingUser ? 'Save changes' : 'Add user'}</Button>
-                </Modal.Footer>
-              </form>
-            </Modal.Dialog>
-          </Modal.Container>
-        </Modal.Backdrop>
-      </Modal>
+      <CustomModal
+        isOpen={isModalOpen}
+        onOpenChange={(isOpen) => { if (!isSaving) setIsModalOpen(isOpen) }}
+        isDismissable={!isSaving}
+        isSaving={isSaving}
+        triggerButton={null}
+        ModalSize="2xl"
+        icon={UsersRound}
+        ModalHeading={editingUser ? 'Edit user' : 'Add a user'}
+        ModalDescription="Enter account details and choose the appropriate role."
+        onSubmit={handleSubmit}
+        onClose={() => setIsModalOpen(false)}
+        closeText="Cancel"
+        ModalBody={
+          <>
+            <div className="grid gap-2"><Label htmlFor="user-name">Full name</Label><Input id="user-name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required /></div>
+            <Select value={form.role} onChange={(role) => setForm({ ...form, role: role ?? 'student' })} isDisabled={Boolean(editingUser)}>
+              <Label>Role</Label><Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Popover><ListBox>{(currentUser?.role === 'superadmin' ? userRoles : userRoles.slice(0, 2)).map((role) => <ListBox.Item key={role} id={role} textValue={roleLabels[role]}>{roleLabels[role]}<ListBox.ItemIndicator /></ListBox.Item>)}</ListBox></Select.Popover>
+            </Select>
+            <div className="grid gap-2">
+              <Label htmlFor="user-email">Email address</Label>
+              <Input id="user-email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} required={form.role !== 'superadmin'} />
+            </div>
+            {!editingUser && form.role === 'superadmin' && <div className="grid gap-2"><Label htmlFor="user-superadmin-id">Sign-in ID</Label><Input id="user-superadmin-id" value={form.id} onChange={(event) => setForm({ ...form, id: event.target.value })} required /></div>}
+            {!editingUser && <div className="grid gap-2"><Label htmlFor="user-password">Temporary password</Label><Input id="user-password" type="password" minLength={form.role === 'superadmin' ? 12 : 8} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} required /><span className="text-xs text-slate-500">At least {form.role === 'superadmin' ? 12 : 8} characters.</span></div>}
+            <div className="grid gap-2"><Label htmlFor="user-contact">Contact number</Label><Input id="user-contact" inputMode="numeric" value={form.contact} onChange={(event) => setForm({ ...form, contact: event.target.value })} /></div>
+            {form.role === 'student' && <>
+              <fieldset className="grid gap-2 sm:col-span-2">
+                <legend className="mb-2 text-sm font-medium text-slate-700">Assign courses</legend>
+                <p className="text-xs text-slate-500">Select one or more courses from the catalog.</p>
+                <div className="grid max-h-48 gap-2.5 overflow-y-auto rounded-xl border border-slate-200 p-3.5 sm:grid-cols-2">
+                  {[...new Set([
+                    ...form.courses.filter((selected) => !courseCatalog.some((course) => course.courseName === selected)),
+                    ...courseCatalog.map((course) => course.courseName),
+                  ])].map((courseName) => (
+                    <Checkbox
+                      key={courseName}
+                      className="min-w-0"
+                      isSelected={form.courses.includes(courseName)}
+                      onChange={(isSelected) => setForm((current) => ({
+                        ...current,
+                        courses: isSelected
+                          ? [...current.courses, courseName]
+                          : current.courses.filter((item) => item !== courseName),
+                      }))}
+                    >
+                      <Checkbox.Content><Checkbox.Control><Checkbox.Indicator /></Checkbox.Control><span className="text-sm">{courseName}</span></Checkbox.Content>
+                    </Checkbox>
+                  ))}
+                </div>
+                <span className="text-xs text-slate-500">{form.courses.length} selected</span>
+              </fieldset>
+              <div className="grid gap-2"><Label htmlFor="user-batch">Batch</Label><Input id="user-batch" value={form.batch} onChange={(event) => setForm({ ...form, batch: event.target.value })} /></div>
+              <Select className="min-w-0" placeholder="Prefer not to say" value={form.gender || null} onChange={(gender) => setForm((current) => ({ ...current, gender: gender ?? '' }))}>
+                <Label>Gender</Label><Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                <Select.Popover><ListBox>{['Female', 'Male', 'Non-binary'].map((gender) => <ListBox.Item key={gender} id={gender} textValue={gender}>{gender}<ListBox.ItemIndicator /></ListBox.Item>)}</ListBox></Select.Popover>
+              </Select>
+            </>}
+            {error && <Chip className="whitespace-normal sm:col-span-2" color="danger" variant="soft" role="alert">{error}</Chip>}
+          </>
+        }
+        ModalBodySubmit={
+          <Button type="submit" isPending={isSaving}>
+            {isSaving ? 'Saving…' : editingUser ? 'Save changes' : 'Add user'}
+          </Button>
+        }
+      />
     </div>
   )
 }

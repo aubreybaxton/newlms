@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpenCheck, CalendarDays, Clock3, GraduationCap, ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
-import { Button, Card, Chip, Input, Label, ListBox, Select, TextArea } from '@heroui/react'
+import { BookOpenCheck, CalendarDays, Clock3, ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
 import StatCard from '../components/StatCard'
 import CustomModal from '../components/CustomModal'
 import { useAdminStore } from '../store/useAdminStore'
@@ -11,7 +11,6 @@ const emptyForm = {
   duration: '',
   modules: '',
   startDate: '',
-  teacherId: '',
   image: '',
 }
 
@@ -26,7 +25,6 @@ function formatStartDate(value) {
 
 function Courses() {
   const savedCourses = useAdminStore((state) => state.courses)
-  const teachers = useAdminStore((state) => state.teachers)
   const fetchCoursesAndTeachers = useAdminStore((state) => state.fetchCoursesAndTeachers)
   const saveCourse = useAdminStore((state) => state.saveCourse)
   const deleteCourse = useAdminStore((state) => state.deleteCourse)
@@ -91,7 +89,6 @@ function Courses() {
       duration: course.duration,
       modules: (course.modules ?? []).join('\n'),
       startDate: course.startDate ? new Date(course.startDate).toISOString().slice(0, 10) : '',
-      teacherId: course.teacher?._id ?? '',
       image: course.image ?? '',
     })
     setFormError('')
@@ -120,7 +117,6 @@ function Courses() {
         duration: form.duration.trim(),
         modules,
         startDate: form.startDate,
-        teacherId: form.teacherId,
         image: form.image.trim(),
       })
       setFilter('All courses')
@@ -219,7 +215,6 @@ function Courses() {
                       <div className="grid gap-2 text-xs text-slate-600">
                         <p className="flex items-center gap-2"><Clock3 size={15} className="text-slate-400" />{course.duration}</p>
                         <p className="flex items-center gap-2"><CalendarDays size={15} className="text-slate-400" />Starts {formatStartDate(course.startDate)}</p>
-                        {course._id && <p className="flex items-center gap-2"><GraduationCap size={15} className="text-slate-400" />{course.teacher?.name ?? course.teacher?.email ?? 'Teacher not assigned'}</p>}
                       </div>
                       <div className="border-t border-slate-100 pt-3">
                         <p className="mb-2 text-xs font-medium text-slate-500">Modules covered</p>
@@ -285,35 +280,6 @@ function Courses() {
                 required
               />
             </div>
-            <Select
-              className="sm:col-span-2"
-              value={form.teacherId || null}
-              onChange={(teacherId) => setForm((current) => ({ ...current, teacherId: teacherId ?? '' }))}
-              isDisabled={isLoading}
-            >
-              <Label>Teacher</Label>
-              <Select.Trigger>
-                <Select.Value placeholder="Unassigned" />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {teachers.map((teacher) => (
-                    <ListBox.Item
-                      key={teacher._id}
-                      id={teacher._id}
-                      textValue={teacher.name || teacher.email || 'Teacher account'}
-                    >
-                      {teacher.name || teacher.email || 'Teacher account'}
-                      <ListBox.ItemIndicator />
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-              <p className="text-xs text-slate-500">
-                {teachers.length ? 'Select a teacher account for this course.' : 'No teacher accounts are available yet.'}
-              </p>
-            </Select>
             <div className="grid gap-2 sm:col-span-2">
               <Label htmlFor="course-modules">Modules covered</Label>
               <TextArea

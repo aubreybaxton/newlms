@@ -1,13 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
+import { CalendarDate, Time } from '@internationalized/date'
 import { Button, Calendar, Card, Chip, DateField, DatePicker, Input, Label, ListBox, Select, Spinner, TimeField } from '@heroui/react'
-import { CalendarCheck2, CalendarClock, CalendarDays, Clock3, Layers, Plus, Search, ShieldCheck, Sparkles } from 'lucide-react'
+import { CalendarCheck2, CalendarClock, CalendarDays, Clock3, GraduationCap, Layers, Pencil, Plus, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import StatCard from '../components/StatCard'
 import { useAdminStore } from '../store/useAdminStore'
+
+function toCalendarDate(date) {
+  return new CalendarDate(date.getFullYear(), date.getMonth() + 1, date.getDate())
+}
+
+function toTimeValue(date) {
+  return new Time(date.getHours(), date.getMinutes())
+}
 
 const emptyForm = {
   course: '',
   batch: '',
   period: '',
+  teacherId: '',
   startDate: null,
   endDate: null,
   startTime: null,
@@ -100,9 +110,14 @@ function formatTime(value) {
 function Batches() {
   const courses = useAdminStore((state) => state.courses)
   const batches = useAdminStore((state) => state.batches)
+  const teachers = useAdminStore((state) => state.teachers)
   const fetchBatchesAndCourses = useAdminStore((state) => state.fetchBatchesAndCourses)
   const createBatch = useAdminStore((state) => state.createBatch)
+  const updateBatch = useAdminStore((state) => state.updateBatch)
+  const deleteBatch = useAdminStore((state) => state.deleteBatch)
   const [form, setForm] = useState(emptyForm)
+  const [editingBatch, setEditingBatch] = useState(null)
+  const [deletingBatchId, setDeletingBatchId] = useState(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All')
   const [isLoading, setIsLoading] = useState(true)
@@ -157,13 +172,20 @@ function Batches() {
     setIsSaving(true)
 
     try {
-      await createBatch({
+      const payload = {
         course: form.course,
         batch: form.batch,
         period: form.period,
+        teacherId: form.teacherId,
         scheduledAt: scheduledAt.toISOString(),
         endsAt: endsAt.toISOString(),
-      })
+      }
+      if (editingBatch) {
+        await updateBatch(editingBatch._id, payload)
+      } else {
+        await createBatch(payload)
+      }
+      setEditingBatch(null)
       setForm(emptyForm)
       setFilter('All')
       setSearch('')
@@ -171,6 +193,48 @@ function Batches() {
       setError(requestError.message)
     } finally {
       setIsSaving(false)
+    }
+  }
+
+  function startEditBatch(item) {
+    const start = new Date(item.scheduledAt)
+    const end = item.endsAt ? new Date(item.endsAt) : new Date(start.getTime() + 60 * 60 * 1000)
+    setEditingBatch(item)
+    setError('')
+    setForm({
+      course: item.course ?? '',
+      batch: item.batch ?? '',
+      period: item.period ?? 'morning',
+      teacherId: item.teacher?._id ?? '',
+      startDate: toCalendarDate(start),
+      endDate: toCalendarDate(end),
+      startTime: toTimeValue(start),
+      endTime: toTimeValue(end),
+    })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function cancelEdit() {
+    setEditingBatch(null)
+    setForm(emptyForm)
+    setError('')
+  }
+
+  async function handleDeleteBatch(item) {
+    if (!window.confirm(`Delete batch "${item.batch}" for ${item.course}? This cannot be undone.`)) return
+
+    setError('')
+    setDeletingBatchId(item._id)
+    try {
+      await deleteBatch(item._id)
+      if (editingBatch?._id === item._id) {
+        setEditingBatch(null)
+        setForm(emptyForm)
+      }
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setDeletingBatchId(null)
     }
   }
 
@@ -224,12 +288,23 @@ function Batches() {
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(350px,0.9fr)_minmax(0,1.1fr)]">
         <Card className="overflow-hidden border border-slate-200 shadow-sm">
           <div className="bg-gradient-to-r from-blue-50 via-indigo-50 to-white px-5 py-5 rounded-xl sm:px-6">
-            <div className="flex items-center gap-3">
-              <span className="grid size-11 place-items-center rounded-2xl bg-blue-600 text-white shadow-md shadow-blue-600/20"><Plus size={20} /></span>
-              <div>
-                <h2 className="font-semibold text-slate-900">Create a batch</h2>
-                <p className="mt-1 text-xs text-slate-500">Set up a course session and its attendance window.</p>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid size-11 place-items-center rounded-2xl bg-blue-600 text-white shadow-md shadow-blue-600/20">
+                  {editingBatch ? <Pencil size={18} /> : <Plus size={20} />}
+                </span>
+                <div>
+                  <h2 className="font-semibold text-slate-900">{editingBatch ? 'Edit batch' : 'Create a batch'}</h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {editingBatch ? `Updating ${editingBatch.batch}` : 'Set up a course session and its attendance window.'}
+                  </p>
+                </div>
               </div>
+              {editingBatch && (
+                <Button type="button" size="sm" variant="tertiary" onPress={cancelEdit} isDisabled={isSaving}>
+                  Cancel
+                </Button>
+              )}
             </div>
           </div>
           <Card.Content className="p-5 sm:p-6">
@@ -282,6 +357,33 @@ function Batches() {
                 </Select.Popover>
               </Select>
 
+              <Select
+                placeholder="Unassigned"
+                value={form.teacherId || null}
+                onChange={(teacherId) => setForm((current) => ({ ...current, teacherId: teacherId ?? '' }))}
+                isDisabled={isLoading}
+              >
+                <Label>Teacher</Label>
+                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {teachers.map((teacher) => (
+                      <ListBox.Item
+                        key={teacher._id}
+                        id={teacher._id}
+                        textValue={teacher.name || teacher.email || 'Teacher account'}
+                      >
+                        {teacher.name || teacher.email || 'Teacher account'}
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+                <p className="text-xs text-slate-500">
+                  {teachers.length ? 'Assign a teacher account to this batch.' : 'No teacher accounts are available yet.'}
+                </p>
+              </Select>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <BatchDatePicker
                   label="Start date"
@@ -315,14 +417,22 @@ function Batches() {
                 </div>
               </div>
 
-              <Button className="w-full shadow-sm shadow-blue-600/20" type="submit" isPending={isSaving} isDisabled={isLoading}>
-                <Plus size={17} />{isSaving ? 'Creating batch…' : 'Create batch'}
-              </Button>
+              <div className="flex gap-2">
+                {editingBatch && (
+                  <Button className="flex-1" type="button" variant="secondary" onPress={cancelEdit} isDisabled={isSaving}>
+                    Cancel
+                  </Button>
+                )}
+                <Button className="flex-1 shadow-sm shadow-blue-600/20" type="submit" isPending={isSaving} isDisabled={isLoading}>
+                  {editingBatch ? <Pencil size={16} /> : <Plus size={17} />}
+                  {isSaving ? (editingBatch ? 'Saving…' : 'Creating batch…') : editingBatch ? 'Save changes' : 'Create batch'}
+                </Button>
+              </div>
             </form>
           </Card.Content>
         </Card>
 
-        <Card className="border border-slate-200 shadow-sm">
+        <Card className="   border border-slate-200 shadow-sm">
           <Card.Content className="p-5 sm:p-6">
             <div className="mb-5 flex flex-col gap-4">
               <div className="flex items-center justify-between gap-3">
@@ -368,15 +478,41 @@ function Batches() {
                           <span className="text-lg font-bold leading-5">{formatDate(scheduledAt, { day: 'numeric' })}</span>
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-semibold text-slate-900">{item.batch}</h3>
-                            {item.period && <Chip size="sm" variant="soft" className="capitalize">{item.period}</Chip>}
-                            <Chip size="sm" color={statusColor} variant="soft">{status}</Chip>
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="font-semibold text-slate-900">{item.batch}</h3>
+                              {item.period && <Chip size="sm" variant="soft" className="capitalize">{item.period}</Chip>}
+                              <Chip size="sm" color={statusColor} variant="soft">{status}</Chip>
+                            </div>
+                            <div className="flex shrink-0 gap-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="tertiary"
+                                onPress={() => startEditBatch(item)}
+                                isDisabled={deletingBatchId === item._id}
+                                aria-label={`Edit ${item.batch}`}
+                              >
+                                <Pencil size={14} />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="danger-soft"
+                                onPress={() => handleDeleteBatch(item)}
+                                isDisabled={deletingBatchId === item._id}
+                                isPending={deletingBatchId === item._id}
+                                aria-label={`Delete ${item.batch}`}
+                              >
+                                <Trash2 size={14} />
+                              </Button>
+                            </div>
                           </div>
                           <p className="mt-1 text-sm text-slate-600">{item.course}</p>
                           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500">
                             <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{formatDate(scheduledAt, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span>
                             <span className="inline-flex items-center gap-1.5"><Clock3 size={14} />{formatTime(scheduledAt)}{endsAt ? ` – ${formatTime(endsAt)}` : ''}</span>
+                            <span className="inline-flex items-center gap-1.5"><GraduationCap size={14} />{item.teacher?.name ?? item.teacher?.email ?? 'Teacher not assigned'}</span>
                           </div>
                           {endsAt && new Date(endsAt).toDateString() !== scheduledAt.toDateString() && <p className="mt-1 text-[11px] text-slate-400">Class ends {formatDate(endsAt, { month: 'short', day: 'numeric', year: 'numeric' })}</p>}
                           <p className="mt-2 text-[11px] text-slate-400">Attendance closes {expiresAt.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>

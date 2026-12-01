@@ -20,6 +20,12 @@ const batchSchema = new mongoose.Schema({
         default: "morning"
     },
 
+    teacher: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
+    },
+
     scheduledAt: {
         type: Date,
         default: Date.now

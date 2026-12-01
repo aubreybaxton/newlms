@@ -52,16 +52,16 @@ function CustomModal({
       <Modal.Backdrop variant="blur" isDismissable={isDismissable}>
         <Modal.Container scroll="inside" size={resolvedSize} className="w-full sm:w-full">
           <Modal.Dialog className={`max-h-[90vh] w-full rounded-2xl bg-white shadow-2xl ${customSizeClass} ${className}`}>
+            <Modal.CloseTrigger isDisabled={isSaving} />
             <ContentWrapper {...wrapperProps}>
-              <Modal.CloseTrigger isDisabled={isSaving} />
-              <Modal.Header className="shrink-0 flex-row items-start gap-3.5 pr-8">
+              <Modal.Header className="shrink-0 flex-row items-start gap-3.5 pr-10">
                 {Icon && (
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700">
                     <Icon size={20} />
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <Modal.Heading className="text-xl font-semibold text-slate-900">
+                  <Modal.Heading className="text-xl font-semibold leading-snug text-slate-900">
                     {ModalHeading}
                   </Modal.Heading>
                   {ModalDescription && (
@@ -69,10 +69,10 @@ function CustomModal({
                   )}
                 </div>
               </Modal.Header>
-              <Modal.Body className="grid gap-4 sm:grid-cols-2">
+              <Modal.Body className="grid gap-4  items-start px-1 py-1 sm:grid-cols-2">
                 {ModalBody || children}
               </Modal.Body>
-              <Modal.Footer className="shrink-0 flex items-center justify-end gap-2">
+              <Modal.Footer className="shrink-0 flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
                 {showCloseButton && (
                   <Button
                     type="button"

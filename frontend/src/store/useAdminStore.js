@@ -80,13 +80,15 @@ export const useAdminStore = create((set) => ({
   },
 
   fetchBatchesAndCourses: async () => {
-    const [batchesRes, coursesRes] = await Promise.all([
+    const [batchesRes, coursesRes, teachersRes] = await Promise.all([
       apiClient.get('/superadmin/batches'),
       apiClient.get('/admin/courses'),
+      apiClient.get('/admin/teachers'),
     ])
     set({
       batches: batchesRes.data.batches,
       courses: coursesRes.data.courses,
+      teachers: teachersRes.data.teachers,
     })
   },
 
@@ -96,6 +98,21 @@ export const useAdminStore = create((set) => ({
       batches: [data.batch, ...state.batches],
     }))
     return data.batch
+  },
+
+  updateBatch: async (batchId, payload) => {
+    const { data } = await apiClient.patch(`/superadmin/batches/${batchId}`, payload)
+    set((state) => ({
+      batches: state.batches.map((item) => (item._id === data.batch._id ? data.batch : item)),
+    }))
+    return data.batch
+  },
+
+  deleteBatch: async (batchId) => {
+    await apiClient.delete(`/superadmin/batches/${batchId}`)
+    set((state) => ({
+      batches: state.batches.filter((item) => item._id !== batchId),
+    }))
   },
 
   fetchAttendanceReport: async () => {

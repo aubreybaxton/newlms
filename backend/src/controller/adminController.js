@@ -55,7 +55,6 @@ function parseCourseInput(body = {}) {
     const duration = typeof body.duration === "string" ? body.duration.trim() : "";
     const modules = normalizeModules(body.modules);
     const startDateValue = typeof body.startDate === "string" ? body.startDate : "";
-    const teacherId = typeof body.teacherId === "string" ? body.teacherId.trim() : "";
     const image = typeof body.image === "string" ? body.image.trim() : "";
     const startDate = new Date(`${startDateValue}T00:00:00.000Z`);
 
@@ -69,9 +68,6 @@ function parseCourseInput(body = {}) {
         || Number.isNaN(startDate.getTime())
         || startDate.toISOString().slice(0, 10) !== startDateValue) {
         return { error: "Enter a valid course start date." };
-    }
-    if (teacherId && !mongoose.isValidObjectId(teacherId)) {
-        return { error: "Select a valid teacher." };
     }
 
     try {
@@ -89,7 +85,6 @@ function parseCourseInput(body = {}) {
             duration,
             modules,
             startDate,
-            teacher: teacherId || null,
             image
         }
     };
