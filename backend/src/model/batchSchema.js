@@ -2,16 +2,17 @@ import mongoose from "mongoose";
 
 const batchSchema = new mongoose.Schema({
 
-
-
     course: {
-        type: String,
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Course",
         required: true
     },
 
-    batch: {
+    batchname: {
         type: String,
-        required: true
+        required: true,
+        trim: true,
+        maxlength: 20
     },
 
     period: {
@@ -26,16 +27,21 @@ const batchSchema = new mongoose.Schema({
         default: null
     },
 
-    scheduledAt: {
-        type: Date,
-        default: Date.now
-
+    batchStart: {
+      type: Date,
+      required: [true, "Scheduled date is required"],
     },
 
-    endsAt: {
-        type: Date,
-        default: null
+    batchEnd: {
+      type: Date,
+      validate: {
+        validator: function (val) {
+          return !val || !this.batchStart || val > this.batchStart;
+        },
+        message: "batchEnd must be after batchStart",
+      },
     },
+
 
     qrToken: {
         type: String,
@@ -72,11 +78,30 @@ const batchSchema = new mongoose.Schema({
         type: Date,
         default: null
     },
+    // ── Mode & Location ────────────────────────────────────
+    mode: {
+        type: String,
+        enum: ["online", "offline", "hybrid"],
+        default: "offline",
+    },
+
+    room: {
+        type: String,
+        trim: true,
+        default: null,
+    },
+
+    meetingLink: {
+        type: String,
+        trim: true,
+        default: null,
+    },
 
     isActive: {
         type: Boolean,
         default: true
     },
+
     enrolledStudents: [
         {
             type: mongoose.Schema.Types.ObjectId,

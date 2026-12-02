@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarDate, Time } from '@internationalized/date'
 import { Button, Calendar, Card, Checkbox, Chip, DateField, DatePicker, Input, Label, ListBox, Select, Spinner, TimeField } from '@heroui/react'
-import { CalendarCheck2, CalendarClock, CalendarDays, Clock3, GraduationCap, Layers, Pencil, Plus, Search, ShieldCheck, Sparkles, Trash2, UsersRound, X } from 'lucide-react'
+import { CalendarCheck2, CalendarClock, CalendarDays, Clock3, GraduationCap, Layers, Link2, MapPin, Pencil, Plus, Search, ShieldCheck, Sparkles, Trash2, UsersRound, X } from 'lucide-react'
 import CustomModal from '../components/CustomModal'
 import StatCard from '../components/StatCard'
 import { useAdminStore } from '../store/useAdminStore'
@@ -16,9 +16,13 @@ function toTimeValue(date) {
 
 const emptyForm = {
   course: '',
-  batch: '',
-  period: '',
+  batchname: '',
+  period: 'morning',
   teacherId: '',
+  mode: 'offline',
+  room: '',
+  meetingLink: '',
+  isActive: true,
   enrolledStudents: [],
   startDate: null,
   endDate: null,
@@ -85,13 +89,41 @@ function BatchTimeField({ label, value, onChange }) {
     </TimeField>
   )
 }
+
 const periodOptions = [
   { value: 'morning', label: 'Morning' },
   { value: 'afternoon', label: 'Afternoon' },
   { value: 'evening', label: 'Evening' },
 ]
+
+const modeOptions = [
+  { value: 'offline', label: 'Offline' },
+  { value: 'online', label: 'Online' },
+  { value: 'hybrid', label: 'Hybrid' },
+]
+
 const filters = ['All', 'Scheduled', 'Live', 'Expired']
 const attendanceWindowMs = 60 * 60 * 1000
+
+function getBatchName(item) {
+  return item.batchname ?? item.batch ?? ''
+}
+
+function getCourseName(item) {
+  return item.course?.courseName ?? item.course ?? ''
+}
+
+function getCourseId(item) {
+  return item.course?._id ?? item.course ?? ''
+}
+
+function getBatchStart(item) {
+  return item.batchStart ?? item.scheduledAt
+}
+
+function getBatchEnd(item) {
+  return item.batchEnd ?? item.endsAt
+}
 
 function toDayTimestamp(value) {
   const date = new Date(value)
@@ -100,9 +132,11 @@ function toDayTimestamp(value) {
 
 function getBatchStatus(item, now) {
   if (!item.isActive || item.classEndedAt) return 'Expired'
+  const startValue = getBatchStart(item)
+  const endValue = getBatchEnd(item)
   const todayDay = toDayTimestamp(now)
-  const startDay = toDayTimestamp(item.scheduledAt)
-  const endDay = toDayTimestamp(item.endsAt || new Date(new Date(item.scheduledAt).getTime() + attendanceWindowMs))
+  const startDay = toDayTimestamp(startValue)
+  const endDay = toDayTimestamp(endValue || new Date(new Date(startValue).getTime() + attendanceWindowMs))
   if (todayDay >= startDay && todayDay <= endDay) return 'Live'
   if (todayDay < startDay) return 'Scheduled'
   return 'Expired'
@@ -165,18 +199,22 @@ function Batches() {
       setError('Choose a course for this batch.')
       return
     }
+    if (!form.batchname.trim()) {
+      setError('Enter a batch name.')
+      return
+    }
     if (!form.period) {
       setError('Choose a period for this batch.')
       return
     }
 
-    const scheduledAt = combineDateTime(form.startDate, form.startTime)
-    const endsAt = combineDateTime(form.endDate, form.endTime)
-    if (!scheduledAt || !endsAt || Number.isNaN(scheduledAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+    const batchStart = combineDateTime(form.startDate, form.startTime)
+    const batchEnd = combineDateTime(form.endDate, form.endTime)
+    if (!batchStart || !batchEnd || Number.isNaN(batchStart.getTime()) || Number.isNaN(batchEnd.getTime())) {
       setError('Enter both a valid start and end date and time.')
       return
     }
-    if (endsAt <= scheduledAt) {
+    if (batchEnd <= batchStart) {
       setError('The batch end date and time must be after its start.')
       return
     }
@@ -186,12 +224,16 @@ function Batches() {
     try {
       const payload = {
         course: form.course,
-        batch: form.batch,
+        batchname: form.batchname.trim(),
         period: form.period,
         teacherId: form.teacherId,
+        mode: form.mode,
+        room: form.mode === 'online' ? '' : form.room.trim(),
+        meetingLink: form.mode === 'offline' ? '' : form.meetingLink.trim(),
+        isActive: form.isActive,
         enrolledStudents: form.enrolledStudents,
-        scheduledAt: scheduledAt.toISOString(),
-        endsAt: endsAt.toISOString(),
+        batchStart: batchStart.toISOString(),
+        batchEnd: batchEnd.toISOString(),
       }
       if (editingBatch) {
         await updateBatch(editingBatch._id, payload)
@@ -200,6 +242,7 @@ function Batches() {
       }
       setEditingBatch(null)
       setForm(emptyForm)
+      setStudentSearch('')
       setFilter('All')
       setSearch('')
     } catch (requestError) {
@@ -210,15 +253,20 @@ function Batches() {
   }
 
   function startEditBatch(item) {
-    const start = new Date(item.scheduledAt)
-    const end = item.endsAt ? new Date(item.endsAt) : new Date(start.getTime() + 60 * 60 * 1000)
+    const start = new Date(getBatchStart(item))
+    const rawEnd = getBatchEnd(item)
+    const end = rawEnd ? new Date(rawEnd) : new Date(start.getTime() + 60 * 60 * 1000)
     setEditingBatch(item)
     setError('')
     setForm({
-      course: item.course ?? '',
-      batch: item.batch ?? '',
+      course: getCourseId(item),
+      batchname: getBatchName(item),
       period: item.period ?? 'morning',
       teacherId: item.teacher?._id ?? '',
+      mode: item.mode ?? 'offline',
+      room: item.room ?? '',
+      meetingLink: item.meetingLink ?? '',
+      isActive: item.isActive ?? true,
       enrolledStudents: Array.isArray(item.enrolledStudents)
         ? item.enrolledStudents.map((student) => (typeof student === 'string' ? student : student._id)).filter(Boolean)
         : [],
@@ -233,11 +281,14 @@ function Batches() {
   function cancelEdit() {
     setEditingBatch(null)
     setForm(emptyForm)
+    setStudentSearch('')
     setError('')
   }
 
   async function handleDeleteBatch(item) {
-    if (!window.confirm(`Delete batch "${item.batch}" for ${item.course}? This cannot be undone.`)) return
+    const label = getBatchName(item)
+    const courseName = getCourseName(item)
+    if (!window.confirm(`Delete batch "${label}" for ${courseName}? This cannot be undone.`)) return
 
     setError('')
     setDeletingBatchId(item._id)
@@ -285,7 +336,7 @@ function Batches() {
     const term = search.trim().toLowerCase()
     return batches.filter((item) => {
       const matchesFilter = filter === 'All' || getBatchStatus(item, now) === filter
-      const matchesSearch = !term || `${item.course} ${item.batch}`.toLowerCase().includes(term)
+      const matchesSearch = !term || `${getCourseName(item)} ${getBatchName(item)} ${item.mode ?? ''} ${item.room ?? ''}`.toLowerCase().includes(term)
       return matchesFilter && matchesSearch
     })
   }, [batches, filter, now, search])
@@ -333,7 +384,7 @@ function Batches() {
                 <div>
                   <h2 className="font-semibold text-slate-900">{editingBatch ? 'Edit batch' : 'Create a batch'}</h2>
                   <p className="mt-1 text-xs text-slate-500">
-                    {editingBatch ? `Updating ${editingBatch.batch}` : 'Set up a course session and its attendance window.'}
+                    {editingBatch ? `Updating ${getBatchName(editingBatch)}` : 'Set up a course session and its attendance window.'}
                   </p>
                 </div>
               </div>
@@ -358,7 +409,7 @@ function Batches() {
                 <Select.Popover>
                   <ListBox>
                     {courses.map((course) => (
-                      <ListBox.Item key={course._id ?? course.courseName} id={course.courseName} textValue={course.courseName}>
+                      <ListBox.Item key={course._id} id={course._id} textValue={course.courseName}>
                         {course.courseName}<ListBox.ItemIndicator />
                       </ListBox.Item>
                     ))}
@@ -371,28 +422,81 @@ function Batches() {
 
               <div className="grid gap-2">
                 <Label htmlFor="batch-name">Batch name</Label>
-                <Input id="batch-name" placeholder="e.g. MERN-2026-Morning" value={form.batch} onChange={(event) => setForm((current) => ({ ...current, batch: event.target.value }))} required />
-                <span className="text-xs text-slate-500">Use a clear name students and teachers will recognize.</span>
+                <Input
+                  id="batch-name"
+                  placeholder="e.g. MERN-2026-M"
+                  maxLength={20}
+                  value={form.batchname}
+                  onChange={(event) => setForm((current) => ({ ...current, batchname: event.target.value }))}
+                  required
+                />
+                <span className="text-xs text-slate-500">Up to 20 characters. Use a clear name students and teachers will recognize.</span>
               </div>
 
-              <Select
-                placeholder="Choose a period"
-                value={form.period || null}
-                onChange={(period) => setForm((current) => ({ ...current, period: period ?? '' }))}
-                isRequired
-              >
-                <Label>Period</Label>
-                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {periodOptions.map(({ value, label }) => (
-                      <ListBox.Item key={value} id={value} textValue={label}>
-                        {label}<ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select
+                  placeholder="Choose a period"
+                  value={form.period || null}
+                  onChange={(period) => setForm((current) => ({ ...current, period: period ?? 'morning' }))}
+                  isRequired
+                >
+                  <Label>Period</Label>
+                  <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {periodOptions.map(({ value, label }) => (
+                        <ListBox.Item key={value} id={value} textValue={label}>
+                          {label}<ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+
+                <Select
+                  placeholder="Choose a mode"
+                  value={form.mode || null}
+                  onChange={(mode) => setForm((current) => ({ ...current, mode: mode ?? 'offline' }))}
+                  isRequired
+                >
+                  <Label>Mode</Label>
+                  <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {modeOptions.map(({ value, label }) => (
+                        <ListBox.Item key={value} id={value} textValue={label}>
+                          {label}<ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              </div>
+
+              {(form.mode === 'offline' || form.mode === 'hybrid') && (
+                <div className="grid gap-2">
+                  <Label htmlFor="batch-room">Room / Location</Label>
+                  <Input
+                    id="batch-room"
+                    placeholder="e.g. Room 204, Lab B"
+                    value={form.room}
+                    onChange={(event) => setForm((current) => ({ ...current, room: event.target.value }))}
+                  />
+                </div>
+              )}
+
+              {(form.mode === 'online' || form.mode === 'hybrid') && (
+                <div className="grid gap-2">
+                  <Label htmlFor="batch-meeting-link">Meeting link</Label>
+                  <Input
+                    id="batch-meeting-link"
+                    type="url"
+                    placeholder="https://meet.google.com/..."
+                    value={form.meetingLink}
+                    onChange={(event) => setForm((current) => ({ ...current, meetingLink: event.target.value }))}
+                  />
+                </div>
+              )}
 
               <Select
                 placeholder="Unassigned"
@@ -520,6 +624,16 @@ function Batches() {
                 <p className="text-xs text-slate-500 sm:col-span-2">Attendance begins at the scheduled start and closes one hour after that time.</p>
               </div>
 
+              <Checkbox
+                isSelected={form.isActive}
+                onChange={(isSelected) => setForm((current) => ({ ...current, isActive: isSelected }))}
+              >
+                <Checkbox.Content>
+                  <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+                  <span className="text-xs font-medium text-slate-700">Batch is active</span>
+                </Checkbox.Content>
+              </Checkbox>
+
               <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
                 <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-white text-blue-700 shadow-sm"><Clock3 size={16} /></span>
                 <div>
@@ -543,7 +657,7 @@ function Batches() {
           </Card.Content>
         </Card>
 
-        <Card className="   border border-slate-200 shadow-sm">
+        <Card className="border border-slate-200 shadow-sm">
           <Card.Content className="p-5 sm:p-6">
             <div className="mb-5 flex flex-col gap-4">
               <div className="flex items-center justify-between gap-3">
@@ -554,7 +668,7 @@ function Batches() {
                 <Chip color="success" variant="soft">{counts.Live} live</Chip>
               </div>
               <div className="flex flex-col gap-3 sm:flex-row">
-                <Input className="min-w-0 flex-1" type="search" aria-label="Search batches" placeholder="Search course or batch…" value={search} onChange={(event) => setSearch(event.target.value)} />
+                <Input className="min-w-0 flex-1" type="search" aria-label="Search batches" placeholder="Search course, batch, or room…" value={search} onChange={(event) => setSearch(event.target.value)} />
                 <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1" role="group" aria-label="Filter batches">
                   {filters.map((item) => (
                     <Button key={item} type="button" size="sm" variant={filter === item ? 'secondary' : 'tertiary'} aria-pressed={filter === item} onPress={() => setFilter(item)}>{item}</Button>
@@ -576,23 +690,27 @@ function Batches() {
             ) : (
               <div className="grid gap-3">
                 {visibleBatches.map((item) => {
-                  const scheduledAt = new Date(item.scheduledAt)
-                  const endsAt = item.endsAt ? new Date(item.endsAt) : null
-                  const expiresAt = new Date(scheduledAt.getTime() + attendanceWindowMs)
+                  const batchStart = new Date(getBatchStart(item))
+                  const rawEnd = getBatchEnd(item)
+                  const batchEnd = rawEnd ? new Date(rawEnd) : null
+                  const expiresAt = new Date(batchStart.getTime() + attendanceWindowMs)
                   const status = getBatchStatus(item, now)
                   const statusColor = status === 'Live' ? 'success' : status === 'Expired' ? 'default' : 'accent'
+                  const label = getBatchName(item)
+                  const courseName = getCourseName(item)
                   return (
                     <article className="group rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-blue-200 hover:shadow-lg hover:shadow-slate-400/50 sm:p-5" key={item._id}>
                       <div className="flex items-start gap-4">
                         <div className="grid size-12 shrink-0 content-center justify-items-center rounded-xl bg-gradient-to-br from-blue-50 to-indigo-100 text-blue-700">
-                          <span className="text-[10px] font-bold uppercase tracking-wide">{formatDate(scheduledAt, { month: 'short' })}</span>
-                          <span className="text-lg font-bold leading-5">{formatDate(scheduledAt, { day: 'numeric' })}</span>
+                          <span className="text-[10px] font-bold uppercase tracking-wide">{formatDate(batchStart, { month: 'short' })}</span>
+                          <span className="text-lg font-bold leading-5">{formatDate(batchStart, { day: 'numeric' })}</span>
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="font-semibold text-slate-900">{item.batch}</h3>
+                              <h3 className="font-semibold text-slate-900">{label}</h3>
                               {item.period && <Chip size="sm" variant="soft" className="capitalize">{item.period}</Chip>}
+                              {item.mode && <Chip size="sm" variant="soft" className="capitalize">{item.mode}</Chip>}
                               <Chip size="sm" color={statusColor} variant="soft">{status}</Chip>
                             </div>
                             <div className="flex shrink-0 gap-1">
@@ -602,7 +720,7 @@ function Batches() {
                                 variant="tertiary"
                                 onPress={() => startEditBatch(item)}
                                 isDisabled={deletingBatchId === item._id}
-                                aria-label={`Edit ${item.batch}`}
+                                aria-label={`Edit ${label}`}
                               >
                                 <Pencil size={14} />
                               </Button>
@@ -613,17 +731,28 @@ function Batches() {
                                 onPress={() => handleDeleteBatch(item)}
                                 isDisabled={deletingBatchId === item._id}
                                 isPending={deletingBatchId === item._id}
-                                aria-label={`Delete ${item.batch}`}
+                                aria-label={`Delete ${label}`}
                               >
                                 <Trash2 size={14} />
                               </Button>
                             </div>
                           </div>
-                          <p className="mt-1 text-sm text-slate-600">{item.course}</p>
+                          <p className="mt-1 text-sm text-slate-600">{courseName}</p>
                           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500">
-                            <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{formatDate(scheduledAt, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                            <span className="inline-flex items-center gap-1.5"><Clock3 size={14} />{formatTime(scheduledAt)}{endsAt ? ` – ${formatTime(endsAt)}` : ''}</span>
+                            <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{formatDate(batchStart, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                            <span className="inline-flex items-center gap-1.5"><Clock3 size={14} />{formatTime(batchStart)}{batchEnd ? ` – ${formatTime(batchEnd)}` : ''}</span>
                             <span className="inline-flex items-center gap-1.5"><GraduationCap size={14} />{item.teacher?.name ?? item.teacher?.email ?? 'Teacher not assigned'}</span>
+                            {item.room && <span className="inline-flex items-center gap-1.5"><MapPin size={14} />{item.room}</span>}
+                            {item.meetingLink && (
+                              <a
+                                href={item.meetingLink}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 text-blue-600 hover:underline"
+                              >
+                                <Link2 size={14} />Join link
+                              </a>
+                            )}
                             <button
                               type="button"
                               onClick={() => setViewingBatch(item)}
@@ -633,7 +762,7 @@ function Batches() {
                               {Array.isArray(item.enrolledStudents) ? item.enrolledStudents.length : 0} enrolled
                             </button>
                           </div>
-                          {endsAt && new Date(endsAt).toDateString() !== scheduledAt.toDateString() && <p className="mt-1 text-[11px] text-slate-400">Class ends {formatDate(endsAt, { month: 'short', day: 'numeric', year: 'numeric' })}</p>}
+                          {batchEnd && new Date(batchEnd).toDateString() !== batchStart.toDateString() && <p className="mt-1 text-[11px] text-slate-400">Class ends {formatDate(batchEnd, { month: 'short', day: 'numeric', year: 'numeric' })}</p>}
                           <p className="mt-2 text-[11px] text-slate-400">Attendance closes {expiresAt.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
                         </div>
                       </div>
@@ -653,8 +782,8 @@ function Batches() {
         triggerButton={null}
         ModalSize="xl"
         icon={UsersRound}
-        ModalHeading={viewingBatch ? `Enrolled students — ${viewingBatch.batch}` : 'Enrolled students'}
-        ModalDescription={viewingBatch ? `${viewingBatch.course} · ${viewingStudents.length} ${viewingStudents.length === 1 ? 'student' : 'students'}` : ''}
+        ModalHeading={viewingBatch ? `Enrolled students — ${getBatchName(viewingBatch)}` : 'Enrolled students'}
+        ModalDescription={viewingBatch ? `${getCourseName(viewingBatch)} · ${viewingStudents.length} ${viewingStudents.length === 1 ? 'student' : 'students'}` : ''}
         closeText="Close"
         ModalBody={
           <div className="sm:col-span-2">

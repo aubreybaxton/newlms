@@ -5,29 +5,35 @@ import Course from "../model/courseSchema.js";
 
 const ATTENDANCE_WINDOW_MS = 60 * 60 * 1000;
 
+function getBatchStart(batchRecord) {
+    return batchRecord.batchStart ?? batchRecord.scheduledAt;
+}
+
 function isWithinAttendanceWindow(batchRecord, now = new Date()) {
-    const startsAt = new Date(batchRecord.scheduledAt).getTime();
+    const startsAt = new Date(getBatchStart(batchRecord)).getTime();
     return batchRecord.isActive
         && startsAt <= now.getTime()
         && now.getTime() < startsAt + ATTENDANCE_WINDOW_MS;
 }
 
-async function getAssignedCourseNames(teacherId) {
-    const courses = await Course.find({ teacher: teacherId }).select("courseName").lean();
-    return courses.map(({ courseName }) => courseName);
+async function getAssignedCourses(teacherId) {
+    return Course.find({ teacher: teacherId }).select("_id courseName").lean();
 }
 
 async function findAssignedBatch(teacherId, batchId) {
-    const courseNames = await getAssignedCourseNames(teacherId);
-    const matchCriteria = courseNames.length
-        ? { $or: [{ teacher: teacherId }, { teacher: null, course: { $in: courseNames } }] }
+    const legacyCourses = await getAssignedCourses(teacherId);
+    const legacyCourseIds = legacyCourses.map(({ _id }) => _id);
+    const legacyCourseNames = legacyCourses.map(({ courseName }) => courseName);
+    const matchCriteria = legacyCourses.length
+        ? { $or: [{ teacher: teacherId }, { teacher: null, course: { $in: [...legacyCourseIds, ...legacyCourseNames] } }] }
         : { teacher: teacherId };
-    return Batch.findOne({ _id: batchId, ...matchCriteria });
+    return Batch.findOne({ _id: batchId, ...matchCriteria }).populate("course", "courseName");
 }
 
 async function serializeBatch(batchRecord, now = new Date()) {
     const result = batchRecord.toObject ? batchRecord.toObject() : batchRecord;
-    const attendanceWindowEndsAt = new Date(new Date(result.scheduledAt).getTime() + ATTENDANCE_WINDOW_MS);
+    const startValue = getBatchStart(result);
+    const attendanceWindowEndsAt = new Date(new Date(startValue).getTime() + ATTENDANCE_WINDOW_MS);
     const attendanceWindowOpen = isWithinAttendanceWindow(result, now);
     const attendanceOpen = Boolean(
         result.classStartedAt
@@ -37,11 +43,27 @@ async function serializeBatch(batchRecord, now = new Date()) {
         && attendanceWindowOpen
     );
 
+    const courseName = result.course && typeof result.course === "object"
+        ? result.course.courseName
+        : result.course;
+    const courseId = result.course && typeof result.course === "object" && result.course._id
+        ? String(result.course._id)
+        : (mongoose.isValidObjectId(result.course) ? String(result.course) : null);
+    const batchName = result.batchname ?? result.batch;
+
     return {
         _id: result._id,
-        course: result.course,
-        batch: result.batch,
-        scheduledAt: result.scheduledAt,
+        course: courseName,
+        courseId,
+        batch: batchName,
+        batchname: batchName,
+        period: result.period ?? "morning",
+        mode: result.mode ?? "offline",
+        room: result.room ?? null,
+        meetingLink: result.meetingLink ?? null,
+        scheduledAt: startValue,
+        batchStart: startValue,
+        batchEnd: result.batchEnd ?? result.endsAt ?? null,
         isActive: result.isActive,
         classStartedAt: result.classStartedAt,
         classEndedAt: result.classEndedAt,
@@ -67,22 +89,37 @@ export function requireTeacher(req, res, next) {
 
 export async function getTeacherBatches(req, res) {
     try {
-        const legacyCourses = await Course.find({ teacher: req.session.user.id })
-            .select("courseName")
-            .lean();
+        const legacyCourses = await getAssignedCourses(req.session.user.id);
+        const legacyCourseIds = legacyCourses.map(({ _id }) => _id);
         const legacyCourseNames = legacyCourses.map(({ courseName }) => courseName);
-        const batchFilter = legacyCourseNames.length
-            ? { $or: [{ teacher: req.session.user.id }, { teacher: null, course: { $in: legacyCourseNames } }] }
+        const batchFilter = legacyCourses.length
+            ? { $or: [{ teacher: req.session.user.id }, { teacher: null, course: { $in: [...legacyCourseIds, ...legacyCourseNames] } }] }
             : { teacher: req.session.user.id };
 
-        const batchRecords = await Batch.find(batchFilter).sort({ scheduledAt: 1 }).lean();
-        const assignedCourseNames = [...new Set([
-            ...legacyCourseNames,
-            ...batchRecords.map(({ course }) => course)
-        ])];
+        const batchRecords = await Batch.find(batchFilter)
+            .populate("course", "courseName")
+            .sort({ batchStart: 1, scheduledAt: 1 })
+            .lean();
 
-        const courses = assignedCourseNames.length
-            ? await Course.find({ courseName: { $in: assignedCourseNames } })
+        const courseIds = [];
+        const courseNames = [...legacyCourseNames];
+        for (const item of batchRecords) {
+            if (item.course && typeof item.course === "object" && item.course._id) {
+                courseIds.push(item.course._id);
+                if (item.course.courseName) courseNames.push(item.course.courseName);
+            } else if (mongoose.isValidObjectId(item.course)) {
+                courseIds.push(item.course);
+            } else if (typeof item.course === "string" && item.course.trim()) {
+                courseNames.push(item.course.trim());
+            }
+        }
+
+        const courseConditions = [];
+        if (courseIds.length) courseConditions.push({ _id: { $in: courseIds } });
+        if (courseNames.length) courseConditions.push({ courseName: { $in: [...new Set(courseNames)] } });
+
+        const courses = courseConditions.length
+            ? await Course.find(courseConditions.length === 1 ? courseConditions[0] : { $or: courseConditions })
                 .select("courseName duration startDate modules")
                 .sort({ courseName: 1 })
                 .lean()

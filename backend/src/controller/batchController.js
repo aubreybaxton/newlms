@@ -1,9 +1,11 @@
 import { randomBytes } from "crypto";
 import mongoose from "mongoose";
 import batch from "../model/batchSchema.js";
+import Course from "../model/courseSchema.js";
 import User from "../model/userSchema.js";
 
 const VALID_PERIODS = ["morning", "afternoon", "evening"];
+const VALID_MODES = ["online", "offline", "hybrid"];
 
 function parseEnrolledStudents(value) {
     if (value === undefined) {
@@ -29,21 +31,48 @@ function parseEnrolledStudents(value) {
 
 function parseBatchInput(body = {}) {
     const course = typeof body.course === "string" ? body.course.trim() : "";
-    const batchName = typeof body.batch === "string" ? body.batch.trim() : "";
+    const batchname = typeof (body.batchname ?? body.batch) === "string"
+        ? (body.batchname ?? body.batch).trim()
+        : "";
     const period = typeof body.period === "string" ? body.period.trim().toLowerCase() : "";
     const teacherId = typeof body.teacherId === "string" ? body.teacherId.trim() : "";
-    const scheduledAt = typeof body.scheduledAt === "string" ? new Date(body.scheduledAt) : null;
-    const endsAt = typeof body.endsAt === "string" && body.endsAt ? new Date(body.endsAt) : null;
+    const mode = typeof body.mode === "string" ? body.mode.trim().toLowerCase() : "offline";
+    const room = typeof body.room === "string" ? body.room.trim() : "";
+    const meetingLink = typeof body.meetingLink === "string" ? body.meetingLink.trim() : "";
+    const isActive = typeof body.isActive === "boolean" ? body.isActive : true;
+    const rawStart = body.batchStart ?? body.scheduledAt;
+    const rawEnd = body.batchEnd ?? body.endsAt;
+    const batchStart = typeof rawStart === "string" && rawStart ? new Date(rawStart) : null;
+    const batchEnd = typeof rawEnd === "string" && rawEnd ? new Date(rawEnd) : null;
     const { value: enrolledStudents, error: enrolledStudentsError } = parseEnrolledStudents(body.enrolledStudents);
 
-    if (!course || !batchName || !scheduledAt || Number.isNaN(scheduledAt.getTime())) {
-        return { error: "Course, batch name, and a valid schedule are required." };
+    if (!course || !mongoose.isValidObjectId(course)) {
+        return { error: "Select a valid course." };
+    }
+    if (!batchname || batchname.length > 20) {
+        return { error: "Batch name is required and must be 20 characters or fewer." };
+    }
+    if (!batchStart || Number.isNaN(batchStart.getTime())) {
+        return { error: "A valid batch start date and time is required." };
     }
     if (!VALID_PERIODS.includes(period)) {
         return { error: "Select a valid period (morning, afternoon, or evening)." };
     }
-    if (endsAt && (Number.isNaN(endsAt.getTime()) || endsAt <= scheduledAt)) {
-        return { error: "Batch end date and time must be after the scheduled start." };
+    if (!VALID_MODES.includes(mode)) {
+        return { error: "Select a valid mode (online, offline, or hybrid)." };
+    }
+    if (batchEnd && (Number.isNaN(batchEnd.getTime()) || batchEnd <= batchStart)) {
+        return { error: "Batch end date and time must be after the start." };
+    }
+    if (meetingLink) {
+        try {
+            const url = new URL(meetingLink);
+            if (!["http:", "https:"].includes(url.protocol)) {
+                return { error: "Enter a valid meeting link URL (http or https)." };
+            }
+        } catch {
+            return { error: "Enter a valid meeting link URL." };
+        }
     }
     if (teacherId && !mongoose.isValidObjectId(teacherId)) {
         return { error: "Select a valid teacher." };
@@ -55,18 +84,25 @@ function parseBatchInput(body = {}) {
     return {
         data: {
             course,
-            batch: batchName,
+            batchname,
             period,
             teacherId,
+            mode,
+            room: mode === "online" ? null : room || null,
+            meetingLink: mode === "offline" ? null : meetingLink || null,
+            isActive,
             enrolledStudents,
-            scheduledAt,
-            endsAt,
-            qrExpiresAt: new Date(scheduledAt.getTime() + 60 * 60 * 1000)
+            batchStart,
+            batchEnd,
+            qrExpiresAt: new Date(batchStart.getTime() + 60 * 60 * 1000)
         }
     };
 }
 
-async function validateBatchRelations(teacherId, enrolledStudents) {
+async function validateBatchRelations(courseId, teacherId, enrolledStudents) {
+    if (!await Course.exists({ _id: courseId })) {
+        return "The selected course could not be found.";
+    }
     if (teacherId && !await User.exists({ _id: teacherId, role: "teacher" })) {
         return "The selected teacher could not be found.";
     }
@@ -82,6 +118,12 @@ async function validateBatchRelations(teacherId, enrolledStudents) {
     return null;
 }
 
+const BATCH_POPULATE = [
+    { path: "course", select: "courseName" },
+    { path: "teacher", select: "name email" },
+    { path: "enrolledStudents", select: "name email batch" }
+];
+
 export function requireSuperadmin(req, res, next) {
     if (req.session.role !== "superadmin") {
         return res.status(403).json({ message: "Only superadmins can manage batches." });
@@ -94,9 +136,8 @@ export async function getBatches(req, res) {
     try {
         const batches = await batch.find()
             .select("-qrToken")
-            .populate("teacher", "name email")
-            .populate("enrolledStudents", "name email batch")
-            .sort({ scheduledAt: -1 })
+            .populate(BATCH_POPULATE)
+            .sort({ batchStart: -1 })
             .lean();
         return res.json({ batches });
     } catch (error) {
@@ -112,26 +153,27 @@ export async function createBatch(req, res) {
     }
 
     try {
-        const relationError = await validateBatchRelations(data.teacherId, data.enrolledStudents);
+        const relationError = await validateBatchRelations(data.course, data.teacherId, data.enrolledStudents);
         if (relationError) {
             return res.status(400).json({ message: relationError });
         }
 
         const createdBatch = await batch.create({
             course: data.course,
-            batch: data.batch,
+            batchname: data.batchname,
             period: data.period,
             teacher: data.teacherId || null,
+            mode: data.mode,
+            room: data.room,
+            meetingLink: data.meetingLink,
+            isActive: data.isActive,
             enrolledStudents: data.enrolledStudents ?? [],
-            scheduledAt: data.scheduledAt,
-            endsAt: data.endsAt,
+            batchStart: data.batchStart,
+            batchEnd: data.batchEnd,
             qrToken: randomBytes(32).toString("hex"),
             qrExpiresAt: data.qrExpiresAt
         });
-        await createdBatch.populate([
-            { path: "teacher", select: "name email" },
-            { path: "enrolledStudents", select: "name email batch" }
-        ]);
+        await createdBatch.populate(BATCH_POPULATE);
         const result = createdBatch.toObject();
         delete result.qrToken;
         return res.status(201).json({ batch: result });
@@ -155,18 +197,22 @@ export async function updateBatch(req, res) {
     }
 
     try {
-        const relationError = await validateBatchRelations(data.teacherId, data.enrolledStudents);
+        const relationError = await validateBatchRelations(data.course, data.teacherId, data.enrolledStudents);
         if (relationError) {
             return res.status(400).json({ message: relationError });
         }
 
         const updates = {
             course: data.course,
-            batch: data.batch,
+            batchname: data.batchname,
             period: data.period,
             teacher: data.teacherId || null,
-            scheduledAt: data.scheduledAt,
-            endsAt: data.endsAt,
+            mode: data.mode,
+            room: data.room,
+            meetingLink: data.meetingLink,
+            isActive: data.isActive,
+            batchStart: data.batchStart,
+            batchEnd: data.batchEnd,
             qrExpiresAt: data.qrExpiresAt
         };
         if (data.enrolledStudents !== undefined) {
@@ -179,8 +225,7 @@ export async function updateBatch(req, res) {
             { new: true, runValidators: true }
         )
             .select("-qrToken")
-            .populate("teacher", "name email")
-            .populate("enrolledStudents", "name email batch")
+            .populate(BATCH_POPULATE)
             .lean();
 
         if (!updatedBatch) {
