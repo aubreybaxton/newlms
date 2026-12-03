@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { BookOpenCheck, CalendarClock, Camera, Check, CirclePlay, CircleStop, Clock3 } from 'lucide-react'
-import { Button, Card, Chip } from '@heroui/react'
+import { BookOpenCheck, CalendarClock, Camera, Check, CirclePlay, CircleStop, Clock3, Video, ShieldHalf } from 'lucide-react'
+import { Button, Card, Chip, Tooltip } from '@heroui/react'
 import { useOutletContext } from 'react-router-dom'
 import { useTeacherStore } from '../store/useTeacherStore'
 
@@ -145,16 +145,23 @@ function TeacherCourses() {
                               </div>
 
                               <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={batch.classStartedAt ? 'secondary' : 'primary'}
-                                  onPress={() => updateBatch(batch._id, 'start')}
-                                  isDisabled={Boolean(batch.classStartedAt) || !batch.isActive || workingId === startKey}
-                                  isPending={workingId === startKey}
-                                >
-                                  <CirclePlay size={16} />{batch.classStartedAt ? 'Class started' : 'Start class'}
-                                </Button>
+                                <Tooltip delay={0}>
+
+                                  <Button className="bg-green-600 hover:bg-green-700"
+                                    type="button"
+                                    size="sm"
+                                    onPress={() => updateBatch(batch._id, 'start')} 
+                                    isDisabled={Boolean(batch.classStartedAt) || !batch.isActive || workingId === startKey}
+                                    isPending={workingId === startKey}
+                                  >
+                                    <Video />
+                                  </Button>
+                                  <Tooltip.Content showArrow>
+                                    <Tooltip.Arrow />
+                                    Live class
+                                  </Tooltip.Content>
+                                </Tooltip>
+
                                 <Button
                                   type="button"
                                   size="sm"
@@ -166,7 +173,7 @@ function TeacherCourses() {
                                   {attendanceOpen ? <Check size={16} /> : <Camera size={16} />}
                                   {attendanceOpen ? 'Disable attendance' : 'Enable attendance'}
                                 </Button>
-                                <Button
+                                {/* <Button
                                   type="button"
                                   size="sm"
                                   variant={batch.classEndedAt ? 'secondary' : 'danger-soft'}
@@ -175,7 +182,8 @@ function TeacherCourses() {
                                   isPending={workingId === endKey}
                                 >
                                   <CircleStop size={16} />{batch.classEndedAt ? 'Class ended' : 'End class'}
-                                </Button>
+                                </Button> */}
+
                               </div>
                             </Card.Content>
                           </Card>

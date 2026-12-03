@@ -45,7 +45,6 @@ const batchSchema = new mongoose.Schema({
 
     qrToken: {
         type: String,
-        required: true,
         unique: true
     },
 

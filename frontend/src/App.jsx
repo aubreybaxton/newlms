@@ -14,6 +14,7 @@ import TeacherOverview from './pages/TeacherOverview'
 import TeacherCourses from './pages/TeacherCourses'
 import RequireRole from './components/RequireRole'
 import Batches from './pages/Batches'
+import MeetingRoom from './pages/meet/MeetingRoom'
 
 
 
@@ -21,6 +22,7 @@ function App() {
   return (
       <Routes>
         <Route path='/' element={<Login />}/>
+        <Route path='/meeting/:meetingId' element={<MeetingRoom />}/>
         <Route path='/admin/dashboard' element={<RequireRole allowedRoles={['admin', 'superadmin']}><Dashboard /></RequireRole>}>
           <Route index element={<Hero />}/>
           <Route path='attendance' element={<Attendance />}/>
